@@ -65,24 +65,32 @@ function runPath(o, to, v = 150) { return new Promise(r => { o.mode = 'go'; o.go
 // Lines stay up long enough to read slowly. tell() waits for the ▶ button; tapping a word says just that word.
 const words = text => text.split(' ').flatMap((w, i) => { const s = document.createElement('span'); s.textContent = w; s.onclick = () => { idle = 0; s.classList.add('heard'); hear(w.replace(/’/g, "'").replace(/[^\w'-]/g, '')); }; return i ? [' ', s] : [s]; });
 const para = text => { const p = document.createElement('p'); p.append(...words(text)); return p; };
+// The back button: everything she has read is remembered, and can be paged through without disturbing what is waiting now.
+let past = [], pastAt = 0;
+const remember = p => { past.push(p); if (past.length > 60) past.shift(); };
+function lookBack(i) {
+  idle = 0; sfx.tap(); if (i >= past.length) { $('#past').hidden = true; return; } if (i < 0) return;
+  const p = past[pastAt = i], d = DOGS.find(d => d.id === p.who), h = $('#past h2'); h.textContent = p.title || (d ? d.name : p.who === 'penny' ? 'Penny' : p.who); h.style.color = d ? d.color : ''; $('#past .text').replaceChildren(...p.text.map(para)); $('#past .paper').scrollTop = 0; $('#past .prev').disabled = !i; $('#past').hidden = false;
+}
+$('#say .prev').onclick = $('#page .prev').onclick = () => { wake(); lookBack(past.length - 1); }; $('#past .prev').onclick = () => lookBack(pastAt - 1); $('#past .go').onclick = () => lookBack(pastAt + 1);
 let sayTimer = 0, sayAge = 0, onNext = null;
 function say(who, text, hold = 4 + text.split(' ').length * 1.3) {
   const d = DOGS.find(d => d.id === who), b = $('#say b'), old = onNext; onNext = null; old?.();
   b.textContent = d ? d.name : who === 'penny' ? 'Penny' : who; b.style.color = d ? d.color : '#8a4fc0';
   $('#say p').replaceChildren(...words(text));
-  $('#next').hidden = true; $('#say').hidden = false; sayTimer = hold; sayAge = 0;
+  $('#next').hidden = true; $('#say .prev').hidden = !past.length; $('#say').hidden = false; sayTimer = hold; sayAge = 0;
 }
-const tell = (who, text) => new Promise(r => { say(who, text, Infinity); onNext = r; $('#next').hidden = false; });
+const tell = (who, text) => new Promise(r => { say(who, text, Infinity); onNext = () => { remember({ who, text: [text] }); r(); }; $('#next').hidden = false; });
 $('#next').onclick = () => { const r = onNext; if (!r) return; onNext = null; wake(); sfx.tap(); $('#say').hidden = true; sayTimer = 0; r(); };
 // A sheet of paper: a story page, a note, or a puzzle whose answer is in the words.
 // With `order` the options are steps to tap one after another; with `choice` every answer is right. It gives back the option that was picked.
 function page({ title, text, options = [], book = false, order = false, choice = false, hint, done }) {
   const el = $('#page'), go = el.querySelector('.go'), why = el.querySelector('.why'), opts = el.querySelector('.options'); el.querySelector('h2').textContent = title; el.querySelector('.text').replaceChildren(...text.map(para)); el.querySelector('.text').scrollTop = 0;
-  why.hidden = true; go.hidden = options.length > 0; el.querySelector('.look').hidden = !book; $('#say').hidden = true; el.hidden = false; el.firstElementChild.scrollTop = 0; idle = 0;
+  el.querySelector('.prev').hidden = !past.length; why.hidden = true; go.hidden = options.length > 0; el.querySelector('.look').hidden = !book; $('#say').hidden = true; el.hidden = false; el.firstElementChild.scrollTop = 0; idle = 0;
   let next = 0, picked; const mixed = options.map(o => [Math.random(), o]).sort((a, b) => a[0] - b[0]).map(([, o]) => o); if (order && mixed[0] === options[0]) mixed.push(mixed.shift()); // never dealt already in order
   return new Promise(r => {
     opts.className = order ? 'options order' : 'options'; opts.replaceChildren(...mixed.map(o => { const b = document.createElement('button'); b.textContent = o.say; b.onclick = () => { if (!go.hidden || b.classList.contains('yes')) return; let ok = o.ok || choice, note = o.why; if (order) { const right = o === options[next]; if (right) { b.classList.add('yes'); b.dataset.n = ++next; sfx.gem(); } ok = next === options.length; note = ok ? done : right ? 'Good! What comes next?' : hint; } why.replaceChildren(...words(note)); why.hidden = false; if (!order) b.classList.add(ok ? 'yes' : 'no'); picked = o; if (ok) { go.hidden = false; sfx.win(); } else if (!order || note === hint) sfx.bark(1.4); why.scrollIntoView({ block: 'nearest' }); }; return b; }));
-    go.onclick = () => { el.hidden = true; sfx.tap(); idle = 0; r(picked); };
+    go.onclick = () => { el.hidden = true; sfx.tap(); idle = 0; remember({ title, text: picked && !order ? [...text, picked.say] : text }); r(picked); };
   });
 }
 async function clue(id) { sfx.gem(); await page(CH.CLUES[id]); if (!clues.includes(id)) clues.push(id); const b = $('#clues'); b.classList.remove('new'); void b.offsetWidth; b.classList.add('new'); hud(); }
@@ -277,7 +285,7 @@ function steer() { // which way, and how hard, from 0 to 1
 for (const ev of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(ev, e => e.preventDefault());
 addEventListener('resize', resize);
 $('#goal').onclick = () => { wake(); idle = 0; if (!playing || busy) return; showWay(); if (STEPS[step]) say('penny', STEPS[step].goal + '.'); };
-async function begin(save) { wake(); reset(save); $('#card').hidden = true; playing = true; if (save) return say('penny', `Now, where were we? ${STEPS[step].goal}.`); busy = true; for (const p of CH.INTRO) await page(p); busy = false; say('penny', 'Come on, pack! Slide your finger to walk.'); }
+async function begin(save) { wake(); reset(save); $('#card').hidden = true; past = []; playing = true; if (save) return say('penny', `Now, where were we? ${STEPS[step].goal}.`); busy = true; for (const p of CH.INTRO) await page(p); busy = false; say('penny', 'Come on, pack! Slide your finger to walk.'); }
 $('#play').onclick = () => begin(loadSave()); $('#over').onclick = () => { store(false); begin(); };
 
 // The title card. Every chapter can be opened from here; the last one played is picked first.
