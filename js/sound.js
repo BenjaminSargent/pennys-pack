@@ -1,6 +1,5 @@
-// Little made-in-code sounds, and the reading voice.
-let ac; export const opts = { voice: true };
-try { opts.voice = localStorage.getItem('pack-voice') !== 'off'; } catch { /* private mode */ }
+// Little made-in-code sounds, and help with single words.
+let ac;
 export function wake() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; ac ??= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch { /* no sound, still playable */ } }
 function tone(f0, f1, at, len, type = 'triangle', vol = .16) { if (!ac) return; const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len); v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(vol, t + .012); v.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(v).connect(ac.destination); o.start(t); o.stop(t + len + .02); }
 const NOTES = [523, 659, 784, 1047];
@@ -12,5 +11,5 @@ export const sfx = {
   dice: () => { for (let i = 0; i < 7; i++) tone(300 + (i * 97) % 260, 200, i * .11, .05, 'square', .06); }, grump: () => tone(130, 70, 0, .5, 'sawtooth', .12),
   win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, f, i * .13, .3, 'triangle', .15)),
 };
-export function speak(text) { if (!opts.voice || !window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/[A-Z]{3,}/g, w => w[0] + w.slice(1).toLowerCase())); u.lang = 'en-US'; u.rate = .92; u.pitch = 1.1; speechSynthesis.speak(u); }
-export function setVoice(on) { opts.voice = on; if (!on) window.speechSynthesis?.cancel(); try { localStorage.setItem('pack-voice', on ? 'on' : 'off'); } catch { /* fine */ } }
+// Says one word, only when it is tapped.
+export function hear(word) { if (!window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(word.toLowerCase()); u.lang = 'en-US'; u.rate = .8; speechSynthesis.speak(u); }

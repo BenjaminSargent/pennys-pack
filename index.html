@@ -9,17 +9,18 @@
 <meta name="apple-mobile-web-app-title" content="Penny's Pack">
 <meta name="theme-color" content="#241c36">
 <link rel="icon" href="assets/gem.png">
-<link rel="stylesheet" href="style.css">
+<!-- versions: written by tools/publish.sh --><link rel="stylesheet" href="style.css?v=2"><script type="importmap">{"imports": {"./js/art.js": "./js/art.js?v=2", "./js/data.js": "./js/data.js?v=2", "./js/main.js": "./js/main.js?v=2", "./js/sound.js": "./js/sound.js?v=2", "./js/splash.js": "./js/splash.js?v=2", "./js/story.js": "./js/story.js?v=2"}}</script><!-- /versions -->
 </head>
 <body>
+<div id="splash" hidden><canvas width="320" height="224"></canvas></div>
 <canvas id="view"></canvas>
 <div id="top">
   <button id="goal" aria-label="Show me the way"><b>🐾</b><span></span></button>
+  <button id="clues" aria-label="Clue book">📖<em></em></button>
   <div id="gems"><img src="assets/gem.png" alt="Gems"><span>0</span></div>
-  <button id="voice" aria-label="Read aloud">🔊</button>
 </div>
 <div id="mood" hidden><strong></strong><div></div></div>
-<div id="say" hidden><b></b><p></p></div>
+<div id="say" hidden><div><b></b><p></p></div><button id="next" aria-label="Next">▶</button></div>
 <div id="bar"></div>
 <div id="dice" hidden>
   <p id="dicewhat"></p>
@@ -32,12 +33,17 @@
   </button>
   <p id="diceout">Tap to roll!</p>
 </div>
+<div id="page" hidden><div class="paper"><h2></h2><div class="text"></div><div class="options"></div><div class="why" hidden></div><div class="foot"><button class="look">📖 Clue book</button><button class="go" aria-label="Next">▶</button></div></div></div>
+<div id="book" hidden><div class="paper"><h2>Clue Book</h2><div class="text"></div><div class="foot"><button class="go">Close</button></div></div></div>
 <div id="card"><div>
   <h1>Penny's Pack</h1>
-  <p id="cardtext">The lanterns under the hill went out.<br>Lead your pack and light them again!</p>
+  <h2 id="chapter"></h2>
+  <p id="cardtext"></p>
   <div id="lineup"></div>
   <button id="play">Play</button>
+  <button id="over" hidden>Start over</button>
+  <small id="version">v2</small>
 </div></div>
-<script type="module" src="js/main.js"></script>
+<script type="module">import './js/main.js';</script>
 </body>
 </html>

@@ -8,14 +8,16 @@ button { border: 0; cursor: pointer; touch-action: manipulation; }
 #top { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 10px; align-items: center; }
 #goal { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 18px 6px 12px; border-radius: 26px; background: #fff6e3; font-size: 20px; font-weight: 500; box-shadow: 0 4px 0 #0005; text-align: left; }
 #goal b { font-size: 24px; }
-#gems { margin-left: auto; display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 16px; border-radius: 26px; background: #fff6e3; font-size: 22px; font-weight: 600; box-shadow: 0 4px 0 #0005; }
+#gems { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 16px; border-radius: 26px; background: #fff6e3; font-size: 22px; font-weight: 600; box-shadow: 0 4px 0 #0005; }
 #gems img { width: 28px; image-rendering: pixelated; }
-#voice { width: 52px; height: 52px; flex: none; border-radius: 50%; background: #fff6e3; font-size: 22px; box-shadow: 0 4px 0 #0005; }
 #mood { position: fixed; top: calc(76px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; padding: 6px 18px 8px; border-radius: 20px; background: #33254fdd; color: #fff6e3; font-size: 18px; white-space: nowrap; }
 #mood div { font-size: 26px; letter-spacing: .08em; line-height: 1.1; }
-#say { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(640px, 92vw); padding: 10px 22px 12px; border-radius: 22px; background: #fff6e3; box-shadow: 0 5px 0 #0005; pointer-events: none; }
+#say { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: min(640px, 92vw); padding: 10px 22px 12px; border-radius: 22px; background: #fff6e3; box-shadow: 0 5px 0 #0005; display: flex; align-items: center; gap: 18px; }
+#say span { border-radius: 8px; cursor: pointer; }
+#say span.heard { background: #ffd97a; }
+#next { flex: none; width: 60px; height: 60px; border-radius: 50%; background: #ffb52e; color: #33254f; font-size: 24px; box-shadow: 0 4px 0 #c77d10; }
 #say b { font-size: 16px; }
-#say p { font-size: 24px; line-height: 1.35; font-weight: 500; }
+#say p { font-size: 26px; line-height: 1.5; font-weight: 500; letter-spacing: .04em; word-spacing: .12em; }
 #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 10px; padding: 10px 10px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(#0000, #171126cc 40%); }
 #bar button { position: relative; flex: 1 1 0; max-width: 128px; height: 120px; padding: 4px 2px; border-radius: 22px; background: #fff6e3; box-shadow: 0 5px 0 var(--c), inset 0 0 0 4px var(--c); font-weight: 600; font-size: 18px; line-height: 1.1; }
 #bar button:active { transform: translateY(3px); }
@@ -42,7 +44,29 @@ button { border: 0; cursor: pointer; touch-action: manipulation; }
 #lineup canvas { width: min(108px, 15vw); }
 #lineup small { display: block; font-weight: 500; }
 #play { margin-top: 20px; padding: 14px 60px; border-radius: 34px; background: #ffb52e; font-size: 30px; font-weight: 700; box-shadow: 0 6px 0 #c77d10; }
+#splash { position: fixed; inset: 0; z-index: 99; display: grid; place-content: center; background: #1b1826; transition: opacity .3s; }
+#splash canvas { image-rendering: pixelated; }
+#clues { position: relative; margin-left: auto; width: 60px; height: 52px; border-radius: 26px; background: #fff6e3; font-size: 25px; box-shadow: 0 4px 0 #0005; }
+#clues em { position: absolute; top: -7px; right: -5px; min-width: 25px; padding: 2px 7px; border-radius: 13px; background: #d6559f; color: #fff; font: 600 15px Fredoka; } #clues em:empty { display: none; }
+#clues.new { animation: wig 1s 3; }
+#page, #book { position: fixed; inset: 0; display: grid; place-items: center; padding: 14px; background: #171126b8; }
+.paper { display: flex; flex-direction: column; width: min(760px, 100%); max-height: 94vh; max-height: 94dvh; padding: 26px 38px 24px; border-radius: 14px; background: #fff3d6; box-shadow: 0 8px 0 #0006, inset 0 0 0 5px #e5cd9a; }
+.paper h2 { margin-bottom: 8px; color: #6a45c9; font-size: 28px; }
+.paper .text { overflow-y: auto; touch-action: pan-y; }
+.paper .text p, .paper .why { font-size: 26px; line-height: 1.55; font-weight: 500; letter-spacing: .04em; word-spacing: .12em; }
+.paper .text p { margin-bottom: 12px; } .paper .text h3 { margin-top: 10px; color: #b0447f; font-size: 21px; }
+.paper span { border-radius: 8px; cursor: pointer; } .paper span.heard { background: #ffd97a; }
+.options { display: grid; gap: 12px; margin-top: 8px; } .options:empty { display: none; }
+.options button { min-height: 60px; padding: 10px 22px; border-radius: 20px; background: #fff; box-shadow: 0 4px 0 #cdb27a, inset 0 0 0 3px #e5cd9a; font-size: 24px; font-weight: 500; letter-spacing: .04em; text-align: left; }
+.options button.no { opacity: .4; } .options button.yes { background: #c9f0c4; }
+.why { margin-top: 14px; padding: 8px 16px; border-radius: 14px; background: #ffe5ad; }
+.foot { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; }
+.foot button { min-width: 84px; height: 58px; padding: 0 22px; border-radius: 29px; background: #ffb52e; box-shadow: 0 4px 0 #c77d10; font-size: 23px; font-weight: 600; } .foot .look { margin-right: auto; background: #fff; box-shadow: 0 4px 0 #cdb27a; }
+#chapter { color: #b0447f; font-size: 25px; font-weight: 600; }
+#over { display: block; margin: 16px auto 0; padding: 10px 24px; border-radius: 22px; background: #ece0c5; font-size: 18px; font-weight: 500; }
+#version { display: block; margin-top: 12px; font-size: 13px; color: #6d6080; }
 @media (max-width: 600px) {
+  .paper { padding: 18px 18px 16px; } .paper .text p, .paper .why { font-size: 20px; } .options button { font-size: 19px; min-height: 52px; } #chapter { font-size: 19px; }
   #bar { gap: 4px; padding-inline: 4px; } #bar button { height: 98px; font-size: 13px; border-radius: 16px; } #bar canvas { width: 48px; height: 44px; } #bar small { font-size: 10px; }
   #say { bottom: calc(124px + env(safe-area-inset-bottom)); } #say p { font-size: 19px; } #goal { font-size: 16px; } #card > div { padding: 20px 14px; } #card h1 { font-size: 34px; } #card p { font-size: 18px; } #lineup { font-size: 13px; }
 }

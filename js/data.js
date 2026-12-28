@@ -22,18 +22,20 @@ export const GEMS = [[7, 7], [8, 3], [13, 7], [17, 3], [19, 7], [25, 7], [31, 3]
 
 // The floor, in order. `at` is the thing, `stand` is where the dog goes to use it.
 export const STEPS = [
-  { id: 'lantern', need: 'magic', at: [6, 3], stand: [6, 4], goal: 'Light the lantern', see: 'The lantern is out. We need magic!', ask: 'Who is our wizard?', win: ['virgil', 'Sparkle, sparkle, GLOW!'] },
+  { id: 'lantern', need: 'magic', at: [6, 3], stand: [6, 4], goal: 'Light the lantern', see: 'The lantern is out. We need magic!', ask: 'Who is our wizard?', win: ['virgil', 'Sparkle, sparkle, GLOW!'], after: [['virgil', 'How odd. A lantern does not put itself out.'], ['jack', 'I smell a mystery!']] },
+  { id: 'note1', note: 'first', at: [16, 5], goal: 'Look at the paper on the floor', after: [['sally', 'S? That is me! But I did NOT do it.'], ['penny', 'I know, Sally. It must be another S.'], ['virgil', 'Hmm. That writing...']] },
   { id: 'wall', need: 'smash', at: [21, 5.5], stand: [19, 5], goal: 'Get past the cracked wall', see: 'This wall has a crack. We need someone strong!', ask: 'Who is our barbarian?', win: ['sally', 'SALLY SMASH! That was fun!'] },
-  { id: 'cat', fight: 'cat', at: [29, 5], goal: 'Someone is in the way' },
+  { id: 'cat', fight: 'cat', at: [29, 5], goal: 'Someone is in the way', clue: 'cat', after: [['penny', 'Small, gray and quiet. I will put that in the clue book.']] },
   { id: 'dark', need: 'light', at: [35, 5.5], stand: [34, 5], goal: 'The next room is too dark', see: 'I can not see in there. We need light!', ask: 'Who is our paladin?', win: ['zero', 'My glow will guide us.'] },
-  { id: 'lock', need: 'lock', at: [39.5, 10], stand: [39, 8], goal: 'Open the locked gate', see: 'The gate is locked. We need someone sneaky!', ask: 'Who is our rogue?', win: ['jack', 'Click! Too easy.'] },
-  { id: 'song', need: 'song', at: [32, 16.5], stand: [34, 16], goal: 'Wake the singing door', see: 'This door likes music. We need a song!', ask: 'Who is our bard?', win: ['disa', 'Aroo-roo-ROOO!'] },
-  { id: 'bear', fight: 'bear', at: [21, 16], goal: 'Something BIG is in the hall' },
-  { id: 'big', need: 'magic', at: [15, 15], stand: [15, 16], goal: 'Light the great lantern', see: 'The great lantern! We need magic!', ask: 'Who is our wizard?', win: ['virgil', 'Glow bright, old friend!'] },
+  { id: 'lock', need: 'lock', at: [39.5, 10], stand: [39, 8], puzzle: 'levers', goal: 'Open the locked gate', see: 'The gate is locked. We need someone sneaky!', ask: 'Who is our rogue?', win: ['jack', 'Click! Too easy.'] },
+  { id: 'song', need: 'song', at: [32, 16.5], stand: [34, 16], puzzle: 'door', goal: 'Wake the singing door', see: 'This door likes music. We need a song!', ask: 'Who is our bard?', win: ['disa', 'Aroo-roo-ROOO!'] },
+  { id: 'bear', fight: 'bear', at: [21, 16], goal: 'Something BIG is in the hall', clue: 'bear', after: [['zero', 'A thief who says sorry? That is strange.']] },
+  { id: 'big', need: 'magic', at: [15, 15], stand: [15, 16], goal: 'Light the great lantern', see: 'The great lantern! We need magic!', ask: 'Who is our wizard?', win: ['virgil', 'Glow bright, old friend!'], after: [['virgil', 'My spell will help for now. But the real light is still missing.'], ['disa', 'Look! Something was hiding under the lantern!']] },
+  { id: 'note2', note: 'last', at: [13, 17], goal: 'Read the paper by the great lantern', after: [] },
 ];
 
 // `need` says which dog helps the most. `mood` is how many hearts cheer it up.
 export const CRITTERS = {
-  cat: { name: 'Doodle Cat', size: 32, feet: 30, scale: 1, mood: 6, need: 'jack', hello: 'Hiss! My paw hurts!', hint: 'There is a thorn in its paw. Jack could sneak it out!', solved: 'Jack pulled out the thorn!', grump: 'The cat hisses!', bye: 'Purr. Can I come too?' },
-  bear: { name: 'Grumble Bear', size: 36, feet: 33, scale: 2, mood: 9, need: 'disa', hello: 'GRRR! I can not sleep!', hint: 'The bear is so tired. Disa could sing to it!', solved: 'The song makes the bear sway!', grump: 'The bear stomps!', bye: 'Yawn. Thank you, little pack.' },
+  cat: { name: 'Doodle Cat', size: 32, feet: 30, scale: 1, mood: 6, need: 'jack', hello: 'Hiss! My paw hurts!', hint: 'There is a thorn in its paw. Someone sneaky could pull it out.', solved: 'Jack pulled out the thorn! The cat feels much better.', grump: 'The cat hisses!', bye: 'Purr. Can I come too?' },
+  bear: { name: 'Grumble Bear', size: 36, feet: 33, scale: 2, mood: 9, need: 'disa', hello: 'GRRR! I can not sleep!', hint: 'The bear is so tired. A soft song might help it rest.', solved: 'The song makes the bear sway!', grump: 'The bear stomps!', bye: 'Yawn. Thank you, little pack.' },
 };
