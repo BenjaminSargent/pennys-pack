@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Penny's Pack</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Penny's Pack">
+<meta name="theme-color" content="#241c36">
+<link rel="icon" href="assets/gem.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="top">
+  <button id="goal" aria-label="Show me the way"><b>🐾</b><span></span></button>
+  <div id="gems"><img src="assets/gem.png" alt="Gems"><span>0</span></div>
+  <button id="voice" aria-label="Read aloud">🔊</button>
+</div>
+<div id="mood" hidden><strong></strong><div></div></div>
+<div id="say" hidden><b></b><p></p></div>
+<div id="bar"></div>
+<div id="dice" hidden>
+  <p id="dicewhat"></p>
+  <button id="die" aria-label="Roll the die">
+    <svg viewBox="0 0 200 220"><g stroke="#3b2a66" stroke-width="6" stroke-linejoin="round">
+      <polygon fill="#8d6cf0" points="100,8 188,58 188,162 100,212 12,162 12,58"/>
+      <polygon fill="#a98dff" points="100,52 158,148 42,148"/>
+      <path fill="none" d="M100 8V52M188 58L100 52L12 58L42 148L12 162M188 58L158 148L188 162M42 148L100 212L158 148"/></g>
+      <text x="100" y="136" text-anchor="middle">20</text></svg>
+  </button>
+  <p id="diceout">Tap to roll!</p>
+</div>
+<div id="card"><div>
+  <h1>Penny's Pack</h1>
+  <p id="cardtext">The lanterns under the hill went out.<br>Lead your pack and light them again!</p>
+  <div id="lineup"></div>
+  <button id="play">Play</button>
+</div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
