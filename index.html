@@ -9,11 +9,12 @@
 <meta name="apple-mobile-web-app-title" content="Penny's Pack">
 <meta name="theme-color" content="#241c36">
 <link rel="icon" href="assets/gem.png">
-<!-- versions: written by tools/publish.sh --><link rel="stylesheet" href="style.css?v=2"><script type="importmap">{"imports": {"./js/art.js": "./js/art.js?v=2", "./js/data.js": "./js/data.js?v=2", "./js/main.js": "./js/main.js?v=2", "./js/sound.js": "./js/sound.js?v=2", "./js/splash.js": "./js/splash.js?v=2", "./js/story.js": "./js/story.js?v=2"}}</script><!-- /versions -->
+<!-- versions: written by tools/publish.sh --><link rel="stylesheet" href="style.css?v=3"><script type="importmap">{"imports": {"./js/art.js": "./js/art.js?v=3", "./js/data.js": "./js/data.js?v=3", "./js/main.js": "./js/main.js?v=3", "./js/sound.js": "./js/sound.js?v=3", "./js/splash.js": "./js/splash.js?v=3", "./js/story.js": "./js/story.js?v=3"}}</script><!-- /versions -->
 </head>
 <body>
 <div id="splash" hidden><canvas width="320" height="224"></canvas></div>
 <canvas id="view"></canvas>
+<div id="stick"><i></i></div>
 <div id="top">
   <button id="goal" aria-label="Show me the way"><b>🐾</b><span></span></button>
   <button id="clues" aria-label="Clue book">📖<em></em></button>
@@ -42,7 +43,7 @@
   <div id="lineup"></div>
   <button id="play">Play</button>
   <button id="over" hidden>Start over</button>
-  <small id="version">v2</small>
+  <small id="version">v3</small>
 </div></div>
 <script type="module">import './js/main.js';</script>
 </body>

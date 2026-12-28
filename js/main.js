@@ -34,6 +34,12 @@ function advance() { step++; placeCritter(); store(step < STEPS.length); }
 
 const walkable = (x, y) => { if (!isFloor(x, y)) return false; const d = doorAt(x, y); if (d && !open.has(d.id)) return false; return !(x >= 35 && y <= 8 && !lit.has('dark')); };
 const cell = o => [Math.floor(o.x / T), Math.floor((o.y - 6) / T)];
+// Room for Penny's feet at this spot? Walls are tested one direction at a time, so she slides along them.
+// Lanterns and a happy bear are solid too, but only from the outside, so nobody can ever get stuck in one.
+const solids = () => [[...mid(STEPS.find(s => s.id === 'lantern').at), 1], [...mid(STEPS.find(s => s.id === 'big').at), 2], ...(critter?.happy ? [[critter.x, critter.y, 2]] : [])];
+const bumps = (x, y) => solids().some(([a, b, k]) => { const far = (p, q) => Math.hypot((p - a) / (13 * k + 6), (q - b) / (7 * k + 4)), now = far(x, y); return now < 1 && now < far(penny.x, penny.y); });
+const fits = (x, y) => !bumps(x, y) && [-6, 6].every(a => [-10, 4].every(b => walkable(Math.floor((x + a) / T), Math.floor((y + b) / T))));
+function walk(o, [ux, uy, push], v, dt) { const x = o.x + ux * push * v * dt, y = o.y + uy * push * v * dt, x0 = o.x, y0 = o.y; if (fits(x, o.y)) o.x = x; if (fits(o.x, y)) o.y = y; o.dir = facing(ux, uy); const went = Math.hypot(o.x - x0, o.y - y0); o.walk += went / 5; return went > .05; }
 function findPath(from, to, strict = false) {
   const key = (x, y) => y * SIZE[0] + x, seen = new Map([[key(...from), null]]), q = [from]; let best = from, bd = 1e9;
   for (let i = 0; i < q.length; i++) {
@@ -174,7 +180,9 @@ function update(dt) {
   const all = [penny, ...dogs, ...friends, ...(critter ? [critter] : [])]; for (const o of all) o.hop = Math.max(0, (o.hop || 0) - dt * 2.2);
   const px = penny.x, py = penny.y; penny.moving = false;
   for (const o of [penny, ...dogs]) if (o.goal) { const q = o.goal; o.moving = true; o.still = 0; if (!q.path.length || toward(o, ...q.path[0], q.v, dt)) { q.path.shift(); if (!q.path.length) { o.goal = null; o.moving = false; q.r(); } } }
-  if (!busy && penny.path.length) { penny.moving = true; if (toward(penny, ...penny.path[0], 88, dt)) penny.path.shift(); }
+  const push = !busy && playing && !penny.goal && steer(); if (push) { idle = 0; penny.path = []; penny.moving = walk(penny, push, 100, dt); }
+  else if (!busy && penny.path.length) { // only the self-playing test walks by path
+    penny.moving = true; if (toward(penny, ...penny.path[0], 88, dt)) penny.path.shift(); }
   const moved = Math.hypot(penny.x - px, penny.y - py); trailLen += moved; while (trailLen >= 1) { trailLen--; trail.push([penny.x, penny.y]); } if (trail.length > 400) trail.splice(0, trail.length - 400);
   [...dogs, ...friends].forEach((d, i) => { if (d.goal || (d.mode === 'go' && busy)) return; const [x, y] = trail[Math.max(0, trail.length - 1 - (i + 1) * 21)], far = Math.hypot(x - d.x, y - d.y); d.moving = far > 3 && !fight; if (d.moving) { toward(d, x, y, far > 30 ? 165 : 92, dt); d.still = 0; } });
   dogs.forEach(d => { if (!d.moving) d.still = (d.still || 0) + dt; });
@@ -182,7 +190,7 @@ function update(dt) {
   for (const p of paws) p.t -= dt; paws = paws.filter(p => p.t > 0);
   if (!playing) return;
   gems = gems.filter(p => { const [x, y] = mid(p); if (![penny, ...dogs].some(o => Math.hypot(o.x - x, o.y - y) < 17)) return true; gemCount++; $('#gems span').textContent = gemCount; sfx.gem(); burst(x, y - 6, ['#ff6f9f', '#fff'], 8, 40); return false; });
-  if (!busy) { look(); const s = STEPS[step]; if (s?.note && Math.hypot(penny.x - mid(s.at)[0], penny.y - mid(s.at)[1]) < 22) readNote(s); if (s?.fight && Math.hypot(penny.x - critter.x, penny.y - critter.y) < T * (critter.scale > 1 ? 6 : 4.4)) startFight(); }
+  if (!busy) { look(); const s = STEPS[step]; if (s?.note && Math.hypot(penny.x - mid(s.at)[0], penny.y - mid(s.at)[1]) < 32) readNote(s); if (s?.fight && Math.hypot(penny.x - critter.x, penny.y - critter.y) < T * (critter.scale > 1 ? 6 : 4.4)) startFight(); }
   const was = idle; idle += dt; if (Math.floor(was) !== Math.floor(idle)) hud(); if (!busy && was < 30 && idle >= 30) { idle = 23; if (nearStep() && STEPS[step]?.ask) say('penny', STEPS[step].ask, Infinity); else showWay(); }
 }
 
@@ -223,15 +231,29 @@ function draw() {
 }
 
 // ---- starting up -----------------------------------------------------------
-view.addEventListener('pointerdown', e => {
-  wake(); idle = 0; if (!playing || busy) return; const x = (e.clientX - W / 2) / zoom + cam[0], y = (e.clientY - H * .46) / zoom + cam[1];
-  const s = STEPS[step]; if (s?.need && nearStep()) { const [a, b] = mid(s.at); if (Math.hypot(a - x, b - 14 - y) < 34) return say('penny', s.ask); }
-  penny.path = findPath(cell(penny), [Math.floor(x / T), Math.floor(y / T)]); fx.push({ x, y, vx: 0, vy: -10, t: .5, c: '#fff2a8', char: '•' });
+// The joystick: put a finger down anywhere on the floor and slide. It appears under the finger and trails along if she slides far.
+// A quick tap on the thing she is stuck on repeats the question. Arrow keys and WASD work too.
+const REACH = 54, stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, keys = new Set(), pad = $('#stick'), knob = pad.firstElementChild;
+function showStick() { const on = stick.id !== null; pad.classList.toggle('on', on); pad.style.left = on ? stick.x + 'px' : ''; pad.style.top = on ? stick.y + 'px' : ''; knob.style.transform = `translate(${stick.dx}px, ${stick.dy}px)`; }
+function letGo() { stick.id = null; stick.dx = stick.dy = 0; showStick(); }
+view.addEventListener('pointerdown', e => { wake(); idle = 0; if (!playing || stick.id !== null) return; try { view.setPointerCapture(e.pointerId); } catch { /* finger already gone */ } Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, far: 0, at: e.timeStamp }); showStick(); });
+view.addEventListener('pointermove', e => { if (e.pointerId !== stick.id) return; let dx = e.clientX - stick.x, dy = e.clientY - stick.y; const d = Math.hypot(dx, dy); stick.far = Math.max(stick.far, d); if (d > REACH) { const over = 1 - REACH / d; stick.x += dx * over; stick.y += dy * over; dx -= dx * over; dy -= dy * over; } stick.dx = dx; stick.dy = dy; showStick(); });
+view.addEventListener('pointerup', e => {
+  if (e.pointerId !== stick.id) return; const tap = stick.far < 10 && e.timeStamp - stick.at < 350; letGo(); if (!tap || !playing || busy) return;
+  const x = (e.clientX - W / 2) / zoom + cam[0], y = (e.clientY - H * .46) / zoom + cam[1], s = STEPS[step];
+  if (s?.need && nearStep()) { const [a, b] = mid(s.at); if (Math.hypot(a - x, b - 14 - y) < 34) say('penny', s.ask); }
 });
+for (const ev of ['pointercancel', 'lostpointercapture']) view.addEventListener(ev, e => { if (e.pointerId === stick.id) letGo(); });
+const KEYS = { ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0], ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1] }, keyOf = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
+addEventListener('keydown', e => { if (KEYS[keyOf(e)] && !e.metaKey && !e.ctrlKey) { keys.add(keyOf(e)); e.preventDefault(); } }); addEventListener('keyup', e => keys.delete(keyOf(e))); addEventListener('blur', () => { keys.clear(); letGo(); });
+function steer() { // which way, and how hard, from 0 to 1
+  let x = stick.dx / REACH, y = stick.dy / REACH; for (const k of keys) { x += KEYS[k][0]; y += KEYS[k][1]; }
+  const d = Math.hypot(x, y); return d < .16 ? null : [x / d, y / d, Math.min(1, .35 + d * .65)];
+}
 for (const ev of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(ev, e => e.preventDefault());
 addEventListener('resize', resize);
 $('#goal').onclick = () => { wake(); idle = 0; if (!playing || busy) return; showWay(); if (STEPS[step]) say('penny', STEPS[step].goal + '.'); };
-async function begin(save) { wake(); reset(save); $('#card').hidden = true; playing = true; if (save) return say('penny', `Now, where were we? ${STEPS[step].goal}.`); busy = true; for (const p of INTRO) await page(p); busy = false; say('penny', 'Come on, pack! Tap where you want to go.'); }
+async function begin(save) { wake(); reset(save); $('#card').hidden = true; playing = true; if (save) return say('penny', `Now, where were we? ${STEPS[step].goal}.`); busy = true; for (const p of INTRO) await page(p); busy = false; say('penny', 'Come on, pack! Slide your finger to walk.'); }
 $('#play').onclick = () => begin(loadSave()); $('#over').onclick = () => { store(false); begin(); };
 
 $('#chapter').textContent = CHAPTER.title; $('#cardtext').innerHTML = CHAPTER.blurb; if (loadSave()) { $('#play').textContent = 'Keep going'; $('#over').hidden = false; }

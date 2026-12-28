@@ -29,7 +29,7 @@ export const STEPS = [
   { id: 'dark', need: 'light', at: [35, 5.5], stand: [34, 5], goal: 'The next room is too dark', see: 'I can not see in there. We need light!', ask: 'Who is our paladin?', win: ['zero', 'My glow will guide us.'] },
   { id: 'lock', need: 'lock', at: [39.5, 10], stand: [39, 8], puzzle: 'levers', goal: 'Open the locked gate', see: 'The gate is locked. We need someone sneaky!', ask: 'Who is our rogue?', win: ['jack', 'Click! Too easy.'] },
   { id: 'song', need: 'song', at: [32, 16.5], stand: [34, 16], puzzle: 'door', goal: 'Wake the singing door', see: 'This door likes music. We need a song!', ask: 'Who is our bard?', win: ['disa', 'Aroo-roo-ROOO!'] },
-  { id: 'bear', fight: 'bear', at: [21, 16], goal: 'Something BIG is in the hall', clue: 'bear', after: [['zero', 'A thief who says sorry? That is strange.']] },
+  { id: 'bear', fight: 'bear', at: [21, 16], stand: [24, 16], goal: 'Something BIG is in the hall', clue: 'bear', after: [['zero', 'A thief who says sorry? That is strange.']] },
   { id: 'big', need: 'magic', at: [15, 15], stand: [15, 16], goal: 'Light the great lantern', see: 'The great lantern! We need magic!', ask: 'Who is our wizard?', win: ['virgil', 'Glow bright, old friend!'], after: [['virgil', 'My spell will help for now. But the real light is still missing.'], ['disa', 'Look! Something was hiding under the lantern!']] },
   { id: 'note2', note: 'last', at: [13, 17], goal: 'Read the paper by the great lantern', after: [] },
 ];
