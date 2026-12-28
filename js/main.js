@@ -1,45 +1,50 @@
-// Penny's Pack, prototype: one floor, five tricks, two critters to cheer up.
-import { T, DOGS, DOORS, ROOMS, GEMS, START, STEPS, CRITTERS, SIZE } from './data.js';
-import { img, canvas, loadArt, drawDog, portrait, buildFloor, drawDoor, isFloor, doorAt } from './art.js';
+// Penny's Pack: walks, talks, cheers up critters. The chapters themselves are in data.js, market.js and the story files.
+import { T, DOGS, DOORS, GEMS, START, STEPS, CRITTERS, SIZE, CH, CHAPTERS, useChapter } from './data.js';
+import { img, canvas, loadArt, drawDog, portrait, buildFloor, drawDoor, isFloor, doorAt, decorArt, dimmed } from './art.js';
 import { sfx, hear, wake } from './sound.js';
-import { CHAPTER, INTRO, CLUES, PUZZLES, ENDING } from './story.js';
 import { playSplash } from './splash.js';
 
 const $ = s => document.querySelector(s), view = $('#view'), g = view.getContext('2d');
 const SPEED = +new URLSearchParams(location.search).get('speed') || 1; // ?speed=4 to test quickly
 const mid = ([x, y]) => [x * T + T / 2, y * T + T / 2 + 6];
 const wait = ms => new Promise(r => timers.push({ t: ms / 1000, r }));
-let timers = [], time = 0, floor, penny, dogs, trail, trailLen, friends, critter, clues = [], step, open, lit, gems, gemCount, treats, busy, playing = false, fight = null, idle = 0, paws = [], fx = [], cam = [0, 0], zoom = 3, shake = 0, session = 0;
+let timers = [], time = 0, floor, penny, dogs, trail, trailLen, friends, crowd = [], critter, chapter = 1, clues = [], step, open, lit, gems, gemCount, treats, busy, playing = false, fight = null, idle = 0, paws = [], fx = [], cam = [0, 0], zoom = 3, shake = 0, session = 0;
 
 function reset(save) {
   session++; timers = []; // anything still waiting from an earlier game never wakes up
   step = save?.step || 0; open = new Set(); lit = new Set(); for (const s of STEPS.slice(0, step)) { open.add(s.id); lit.add(s.id); }
   // Walk the route from the start on paper, so the pack lines up behind Penny wherever she left off.
   const was = STEPS[step - 1], to = step ? (was.stand || was.at).map(Math.floor) : START, [x0, y0] = mid(START);
-  trail = Array.from({ length: 131 }, (_, i) => [x0 - 130 + i, y0]);
+  trail = Array.from({ length: 171 }, (_, i) => [x0 - 170 + i, y0]);
   for (const [a, b] of findPath(START, to)) { const [c, d] = trail[trail.length - 1], n = Math.ceil(Math.hypot(a - c, b - d)); for (let i = 1; i <= n; i++) trail.push([c + (a - c) * i / n, d + (b - d) * i / n]); }
   const [x, y] = trail[trail.length - 1]; penny = { x, y, dir: 2, walk: 0, path: [], act: null }; trailLen = 0; announced = -1;
   dogs = DOGS.map((d, i) => ({ ...d, x: trail[trail.length - 1 - (i + 1) * 21][0], y: trail[trail.length - 1 - (i + 1) * 21][1], dir: 2, walk: 0, still: 0, mode: 'follow', nap: 0, hop: 0 }));
-  friends = []; gems = (save?.gems || GEMS).map(p => [...p]); gemCount = GEMS.length - gems.length; treats = save?.treats ?? 2; clues = save?.clues || []; busy = false; fight = null; fx = []; paws = []; critter = null; idle = 0;
-  for (const s of STEPS.slice(0, step)) if (s.fight) { placeCritter(s); critter.happy = true; if (s.fight === 'cat') { friends.push(critter); critter = null; } }
+  friends = CH.friendly.map((id, i) => ({ id, ...CHAPTERS[0].critters[id], x: trail[trail.length - 1 - (i + 6) * 21][0], y: trail[trail.length - 1 - (i + 6) * 21][1], dir: 2, walk: 0, hop: 0, happy: true })); crowd = []; gems = (save?.gems || GEMS).map(p => [...p]); gemCount = GEMS.length - gems.length; treats = save?.treats ?? 2; clues = save?.clues || []; busy = false; fight = null; fx = []; paws = []; critter = null; idle = 0;
+  for (const s of STEPS.slice(0, step)) if (s.fight) { placeCritter(s); critter.happy = true; if (critter.home) [critter.x, critter.y] = mid(critter.home); (critter.joins ? friends : crowd).push(critter); critter = null; }
   placeCritter(); hud(); $('#page').hidden = $('#book').hidden = $('#say').hidden = true; $('#gems span').textContent = gemCount; $('#mood').hidden = true; $('#dice').hidden = true;
 }
-function placeCritter(s = STEPS[step]) { if (s?.fight) { const [x, y] = mid(s.at); critter = { id: s.fight, ...CRITTERS[s.fight], x, y, dir: s.fight === 'bear' ? 1 : 7, walk: 0, hop: 0, happy: false }; } }
+function placeCritter(s = STEPS[step]) { if (s?.fight) { const [x, y] = mid(s.at); critter = { id: s.fight, ...CRITTERS[s.fight], x, y, walk: 0, hop: 0, happy: false }; } }
 
 // ---- getting around -------------------------------------------------------
 // The place is kept after every step, so closing the game never loses the story.
-const KEY = 'pack-chapter1', loadSave = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s?.step > 0 && s.step < STEPS.length ? s : null; } catch { return null; } };
-function store(on = true) { try { on ? localStorage.setItem(KEY, JSON.stringify({ step, gems, treats, clues })) : localStorage.removeItem(KEY); } catch { /* private mode */ } }
+const loadSave = () => { try { const s = JSON.parse(localStorage.getItem(CH.key)); return s?.step > 0 && s.step < STEPS.length ? s : null; } catch { return null; } };
+function store(on = true) { try { on ? localStorage.setItem(CH.key, JSON.stringify({ step, gems, treats, clues })) : localStorage.removeItem(CH.key); } catch { /* private mode */ } }
 function advance() { step++; placeCritter(); store(step < STEPS.length); }
 
-const walkable = (x, y) => { if (!isFloor(x, y)) return false; const d = doorAt(x, y); if (d && !open.has(d.id)) return false; return !(x >= 35 && y <= 8 && !lit.has('dark')); };
+const inside = ([a, b, c, d], x, y) => x >= a && y >= b && x <= c && y <= d;
+const shaded = (x, y) => CH.dark && !lit.has(CH.dark.id) && inside(CH.dark.box, x, y);
+const blocked = (x, y) => CH.decor.some(({ kind, at: [a, b] }) => kind === 'stairs' ? inside([a - 1, b - 1, a + 1, b + 1], x, y) : y === b && Math.abs(x - a) <= (kind === 'stall' ? 1 : 0));
+const walkable = (x, y) => { if (!isFloor(x, y)) return false; const d = doorAt(x, y); if (d && !open.has(d.id)) return false; return !shaded(x, y) && !blocked(x, y); };
 const cell = o => [Math.floor(o.x / T), Math.floor((o.y - 6) / T)];
 // Room for Penny's feet at this spot? Walls are tested one direction at a time, so she slides along them.
 // Lanterns and a happy bear are solid too, but only from the outside, so nobody can ever get stuck in one.
-const solids = () => [[...mid(STEPS.find(s => s.id === 'lantern').at), 1], [...mid(STEPS.find(s => s.id === 'big').at), 2], ...(critter?.happy ? [[critter.x, critter.y, 2]] : [])];
+const here = n => (!n.until || STEPS.findIndex(s => s.id === n.until) >= step);
+const solids = () => [...CH.lamps.map(l => [...mid(l.at), l.k]), ...crowd.map(c => [c.x, c.y, c.scale]), ...CH.npcs.filter(here).map(n => [...mid(n.at), 1])];
 const bumps = (x, y) => solids().some(([a, b, k]) => { const far = (p, q) => Math.hypot((p - a) / (13 * k + 6), (q - b) / (7 * k + 4)), now = far(x, y); return now < 1 && now < far(penny.x, penny.y); });
 const fits = (x, y) => !bumps(x, y) && [-6, 6].every(a => [-10, 4].every(b => walkable(Math.floor((x + a) / T), Math.floor((y + b) / T))));
-function walk(o, [ux, uy, push], v, dt) { const x = o.x + ux * push * v * dt, y = o.y + uy * push * v * dt, x0 = o.x, y0 = o.y; if (fits(x, o.y)) o.x = x; if (fits(o.x, y)) o.y = y; o.dir = facing(ux, uy); const went = Math.hypot(o.x - x0, o.y - y0); o.walk += went / 5; return went > .05; }
+// If a cheer-up ever leaves her standing somewhere tight, this is the way out.
+function freeSpot(x, y) { let best = [x, y], bd = 1e9; for (let j = 0; j < SIZE[1]; j++) for (let i = 0; i < SIZE[0]; i++) if (walkable(i, j)) { const m = mid([i, j]), d = Math.hypot(m[0] - x, m[1] - y); if (d < bd) { bd = d; best = m; } } return best; }
+function walk(o, [ux, uy, push], v, dt) { const x = o.x + ux * push * v * dt, y = o.y + uy * push * v * dt, x0 = o.x, y0 = o.y; if (fits(x, o.y)) o.x = x; if (fits(o.x, y)) o.y = y; o.dir = facing(ux, uy); if (!fits(x0, y0) && !bumps(x0, y0)) { const [a, b] = freeSpot(x0, y0); toward(o, a, b, v, dt); } const went = Math.hypot(o.x - x0, o.y - y0); o.walk += went / 5; return went > .05; }
 function findPath(from, to, strict = false) {
   const key = (x, y) => y * SIZE[0] + x, seen = new Map([[key(...from), null]]), q = [from]; let best = from, bd = 1e9;
   for (let i = 0; i < q.length; i++) {
@@ -77,14 +82,18 @@ function page({ title, text, options = [], book = false }) {
     go.onclick = () => { el.hidden = true; sfx.tap(); idle = 0; r(); };
   });
 }
-async function clue(id) { sfx.gem(); await page(CLUES[id]); if (!clues.includes(id)) clues.push(id); const b = $('#clues'); b.classList.remove('new'); void b.offsetWidth; b.classList.add('new'); hud(); }
-function openBook() { $('#book .text').replaceChildren(...(clues.length ? clues.flatMap(id => { const h = document.createElement('h3'); h.textContent = CLUES[id].title; return [h, ...CLUES[id].text.map(para)]; }) : [para('No clues yet. Keep your eyes open!')])); $('#book').hidden = false; sfx.tap(); }
+async function clue(id) { sfx.gem(); await page(CH.CLUES[id]); if (!clues.includes(id)) clues.push(id); const b = $('#clues'); b.classList.remove('new'); void b.offsetWidth; b.classList.add('new'); hud(); }
+const entry = c => { const h = document.createElement('h3'); h.textContent = c.title; return [h, ...c.text.map(para)]; };
+function openBook() { // this chapter's clues first, then the ones from earlier chapters
+  const old = CHAPTERS.slice(0, chapter - 1).flatMap(c => { const h = document.createElement('h2'); h.textContent = c.CHAPTER.title; return [h, ...Object.values(c.CLUES).flatMap(entry)]; });
+  $('#book .text').replaceChildren(...(clues.length ? clues.flatMap(id => entry(CH.CLUES[id])) : [para('No new clues yet. Keep your eyes open!')]), ...old); $('#book').hidden = false; $('#book .text').scrollTop = 0; sfx.tap();
+}
 $('#clues').onclick = $('#page .look').onclick = () => { if (playing) openBook(); }; $('#book .go').onclick = () => { $('#book').hidden = true; idle = 0; };
 async function lines(list = []) { for (const l of list) await tell(...l); }
-async function readNote(s) { busy = true; penny.path = []; await clue(s.note); await lines(s.after); if (s.id === 'note2') { await page(PUZZLES.thief); await lines(ENDING); } advance(); busy = false; idle = 0; hud(); if (step === STEPS.length) finish(); }
+async function readNote(s) { busy = true; penny.path = []; if (s.talk) penny.dir = facing(mid(s.at)[0] - penny.x, mid(s.at)[1] - penny.y); await lines(s.before); await clue(s.note); await lines(s.after); for (const p of s.puzzles || []) await page(CH.PUZZLES[p]); await lines(s.end); advance(); busy = false; idle = 0; hud(); if (step === STEPS.length) finish(); }
 function hud() {
   $('#clues em').textContent = clues.length || '';
-  const s = STEPS[step]; $('#goal span').textContent = s ? s.goal : 'All the lanterns are lit!';
+  const s = STEPS[step]; $('#goal span').textContent = s ? s.goal : CH.allDone;
   $('#bar').querySelectorAll('button').forEach(b => {
     const d = dogs.find(d => d.id === b.dataset.id), tag = b.querySelector('em'); let off = false, note = '';
     if (d && fight) { off = !fight.turn || d.nap > 0 || fight.last === d.id; note = d.nap > 0 ? 'nap 💤' : fight.last === d.id ? 'resting' : ''; }
@@ -118,20 +127,21 @@ async function command(id) {
   if (s.need === 'light') { sfx.magic(); burst(d.x, d.y - 14, ['#fff', '#ffe89a', '#9ad0ff'], 34, 90); }
   if (s.need === 'lock') { sfx.click(); await wait(400); sfx.click(); burst(tx, ty, ['#ffd84a', '#fff'], 14, 40); }
   if (s.need === 'song') hopOnce(d);
-  if (s.puzzle) await page(PUZZLES[s.puzzle]);
-  if (s.need === 'song') singing(d); open.add(s.id); lit.add(s.id); hopOnce(d); d.mode = 'follow'; await lines([s.win, ...(s.after || [])]); advance(); busy = false; idle = 0; hud();
+  if (s.puzzle) await page(CH.PUZZLES[s.puzzle]);
+  if (s.need === 'song') singing(d); open.add(s.id); lit.add(s.id); hopOnce(d); d.mode = 'follow'; await lines([s.win]); if (s.clue) await clue(s.clue); await lines(s.after); advance(); busy = false; idle = 0; hud();
   if (step === STEPS.length) finish();
 }
 async function singing(d) { sfx.song(); for (let i = 0; i < 5; i++) { fx.push({ x: d.x - 6, y: d.y - 24, vx: -26, vy: -16 - i * 3, t: 1.4, c: ['#f07fc0', '#ffd84a'][i % 2], char: '♪' }); await wait(200); } }
 function showWay() { const s = STEPS[step]; if (!s) return; const p = findPath(cell(penny), (s.stand || s.at).map(Math.floor)); paws = []; let last = [penny.x, penny.y], k = 0; for (const q of p) { paws.push({ x: (last[0] + q[0]) / 2, y: (last[1] + q[1]) / 2, d: k++ * .09, a: facing(q[0] - last[0], q[1] - last[1]), t: 5 }); last = q; } }
 async function finish() {
-  const me = session; busy = true; sfx.win(); penny.act = 'cheer'; penny.actT = 0; for (let i = 0; i < 6; i++) { dogs.forEach(hopOnce); burst(critter ? critter.x : penny.x, penny.y - 30, ['#ffd84a', '#f07fc0', '#9ad0ff', '#6fdc8c'], 16, 100); await wait(500); }
-  if (me !== session) return; playing = false; $('#chapter').textContent = 'Chapter One is done!'; $('#cardtext').innerHTML = `You found ${clues.length} clues, ${gemCount} of ${GEMS.length} gems and 2 new friends.<br>But who is S? To be continued...`; $('#over').hidden = true; $('#play').textContent = 'Play again'; $('#card').hidden = false;
+  const me = session; busy = true; sfx.win(); penny.act = 'cheer'; penny.actT = 0; for (let i = 0; i < 6; i++) { dogs.forEach(hopOnce); burst(penny.x, penny.y - 30, ['#ffd84a', '#f07fc0', '#9ad0ff', '#6fdc8c'], 16, 100); await wait(500); }
+  if (me !== session) return; playing = false; const more = chapter < CHAPTERS.length, found = `You found ${clues.length} clues, ${gemCount} of ${GEMS.length} gems and ${CH.friends} new friends.<br>But who is S? ${more ? 'The trail goes deeper...' : 'To be continued...'}`, title = CH.CHAPTER.title.split(':')[0] + ' is done!';
+  if (more) { openChapter(chapter + 1); $('#play').textContent = 'Next chapter'; } else { $('#play').textContent = 'Play again'; $('#over').hidden = true; } $('#chapter').textContent = title; $('#cardtext').innerHTML = found; $('#card').hidden = false;
 }
 
 // ---- cheering up critters --------------------------------------------------
 async function startFight() {
-  const c = critter, side = penny.x < c.x ? -1 : 1, gap = c.scale > 1 ? 92 : 74; busy = true; penny.path = [];
+  const c = critter, side = c.side || (penny.x < c.x ? -1 : 1), gap = c.scale > 1 ? 92 : 74; busy = true; penny.path = [];
   fight = { turn: false, mood: 0, last: null, shield: false, boost: 0, dizzy: false, solved: false, round: 0, tip: () => { const can = i => fight.last !== i && !dogs.find(d => d.id === i).nap; return !fight.solved && can(c.need) ? c.need : dogs.some(d => d.nap) && can('zero') ? 'zero' : ['sally', 'virgil', 'disa', 'jack', 'zero'].find(can); } };
   hud(); mood(); sfx.grump(); shake = .3; c.dir = side < 0 ? 6 : 2; $('#say').hidden = true;
   await Promise.all([runTo(penny, c.x + side * (gap + 46), c.y, 90).then(() => { penny.dir = side < 0 ? 2 : 6; }), ...dogs.map((d, i) => { d.home = [c.x + side * (gap + (i % 2) * 24 - 12), c.y + (i - 2) * 23 + 4]; return runTo(d, ...d.home, 150).then(() => { d.dir = side < 0 ? 2 : 6; }); })]);
@@ -168,8 +178,8 @@ async function after() {
 }
 async function calm() {
   const c = critter; sfx.win(); c.happy = true; hopOnce(c); burst(c.x, c.y - 26, ['#ffd84a', '#f07fc0', '#9ad0ff', '#6fdc8c'], 50, 110); dogs.forEach(d => { d.nap = 0; hopOnce(d); }); penny.act = 'cheer'; penny.actT = 0;
-  await wait(1200); await tell(c.name, c.bye); penny.act = null; fight = null; mood(); const s = STEPS[step]; await clue(s.clue); await lines(s.after); open.add(c.id); if (c.id === 'cat') { treats++; friends.push(c); }
-  say('penny', c.id === 'cat' ? 'Doodle Cat joined the pack! It found a treat.' : 'Now, the great lantern!'); advance(); critter = c.id === 'bear' ? c : null; store(); dogs.forEach(d => { d.mode = 'follow'; }); busy = false; idle = 0; hud();
+  await wait(1200); await tell(c.name, c.bye); penny.act = null; fight = null; mood(); const s = STEPS[step]; await clue(s.clue); await lines(s.after); open.add(c.id); if (c.joins) { treats++; friends.push(c); } else { crowd.push(c); if (c.home) { const [x, y] = mid(c.home); runTo(c, x, y, 80).then(() => { c.dir = 1; }); } }
+  say('penny', c.then); critter = null; advance(); dogs.forEach(d => { d.mode = 'follow'; }); busy = false; idle = 0; hud();
 }
 
 // ---- every frame -----------------------------------------------------------
@@ -177,9 +187,9 @@ function update(dt) {
   time += dt; for (const t of [...timers]) if ((t.t -= dt) <= 0) { timers.splice(timers.indexOf(t), 1); t.r(); }
   sayAge += dt; if (sayTimer > 0 && (sayTimer -= dt) <= 0) $('#say').hidden = true;
   shake = Math.max(0, shake - dt); if (penny.act) penny.actT += dt;
-  const all = [penny, ...dogs, ...friends, ...(critter ? [critter] : [])]; for (const o of all) o.hop = Math.max(0, (o.hop || 0) - dt * 2.2);
+  const all = [penny, ...dogs, ...friends, ...crowd, ...(critter ? [critter] : [])]; for (const o of all) o.hop = Math.max(0, (o.hop || 0) - dt * 2.2);
   const px = penny.x, py = penny.y; penny.moving = false;
-  for (const o of [penny, ...dogs]) if (o.goal) { const q = o.goal; o.moving = true; o.still = 0; if (!q.path.length || toward(o, ...q.path[0], q.v, dt)) { q.path.shift(); if (!q.path.length) { o.goal = null; o.moving = false; q.r(); } } }
+  for (const o of [penny, ...dogs, ...crowd]) if (o.goal) { const q = o.goal; o.moving = true; o.still = 0; if (!q.path.length || toward(o, ...q.path[0], q.v, dt)) { q.path.shift(); if (!q.path.length) { o.goal = null; o.moving = false; q.r(); } } }
   const push = !busy && playing && !penny.goal && steer(); if (push) { idle = 0; penny.path = []; penny.moving = walk(penny, push, 100, dt); }
   else if (!busy && penny.path.length) { // only the self-playing test walks by path
     penny.moving = true; if (toward(penny, ...penny.path[0], 88, dt)) penny.path.shift(); }
@@ -190,7 +200,7 @@ function update(dt) {
   for (const p of paws) p.t -= dt; paws = paws.filter(p => p.t > 0);
   if (!playing) return;
   gems = gems.filter(p => { const [x, y] = mid(p); if (![penny, ...dogs].some(o => Math.hypot(o.x - x, o.y - y) < 17)) return true; gemCount++; $('#gems span').textContent = gemCount; sfx.gem(); burst(x, y - 6, ['#ff6f9f', '#fff'], 8, 40); return false; });
-  if (!busy) { look(); const s = STEPS[step]; if (s?.note && Math.hypot(penny.x - mid(s.at)[0], penny.y - mid(s.at)[1]) < 32) readNote(s); if (s?.fight && Math.hypot(penny.x - critter.x, penny.y - critter.y) < T * (critter.scale > 1 ? 6 : 4.4)) startFight(); }
+  if (!busy) { look(); const s = STEPS[step]; if (s?.note && Math.hypot(penny.x - mid(s.at)[0], penny.y - mid(s.at)[1]) < (s.talk ? 46 : 32)) readNote(s); if (s?.fight && Math.hypot(penny.x - critter.x, penny.y - critter.y) < T * (critter.scale > 1 ? 6 : 4.4)) startFight(); }
   const was = idle; idle += dt; if (Math.floor(was) !== Math.floor(idle)) hud(); if (!busy && was < 30 && idle >= 30) { idle = 23; if (nearStep() && STEPS[step]?.ask) say('penny', STEPS[step].ask, Infinity); else showWay(); }
 }
 
@@ -210,21 +220,25 @@ function draw() {
   g.drawImage(floor, 0, 0);
   for (const p of paws) if (5 - p.t > p.d) { g.save(); g.translate(p.x, p.y); g.rotate(Math.PI - p.a * Math.PI / 4); g.globalAlpha = Math.min(1, p.t); g.fillStyle = '#fff2a8'; for (const [a, b, r] of [[0, 1.5, 3], [-3.6, -2, 1.5], [-1.2, -4, 1.5], [1.6, -4, 1.5], [3.8, -2, 1.5]]) { g.beginPath(); g.arc(a, b, r, 0, 7); g.fill(); } g.restore(); }
   const list = [];
-  for (const d of DOORS) if (!open.has(d.id) && d.id !== 'cat') list.push([(d.box[3] + 1) * T - 4, () => drawDoor(g, d, time)]);
-  for (const id of ['lantern', 'big']) { const s = STEPS.find(s => s.id === id), [x, y] = mid(s.at), k = id === 'big' ? 2 : 1; list.push([y, () => { shadow(x, y, 11 * k); g.drawImage(lit.has(id) ? img.lantern : img.lantern_off, x - 16 * k, y - 38 * k, 32 * k, 40 * k); }]); }
-  if (STEPS[step]?.note) { const [x, y] = mid(STEPS[step].at), b = Math.round(Math.sin(time * 3) * 1.5); list.push([y - 8, () => { shadow(x, y, 8); g.fillStyle = '#3b2a4a'; g.fillRect(x - 7, y - 17 + b, 14, 16); g.fillStyle = '#fff3d6'; g.fillRect(x - 6, y - 16 + b, 12, 14); g.fillStyle = '#8b6f9c'; for (let i = 0; i < 4; i++) g.fillRect(x - 4, y - 14 + i * 3 + b, i === 3 ? 4 : 8, 1); }]); }
-  for (const [x, y] of gems.map(mid)) if (!(x > 35 * T && y < 9 * T && !lit.has('dark'))) list.push([y, () => { shadow(x, y, 5); g.drawImage(img.gem, Math.round(x) - 8, Math.round(y - 15 + Math.sin(time * 3 + x) * 2)); }]);
-  for (const c of [...friends, ...(critter ? [critter] : [])]) list.push([c.y, () => { shadow(c.x, c.y, 10 * c.scale); const breathe = c.moving ? 1 + Math.floor(c.walk) % 6 : 0; sprite(img[c.id + (c.happy ? '_iso' : '_grumpy')], c.size, breathe, c.dir, c.x, c.y - lift(c) - (!c.moving && Math.sin(time * 2.4) > .3 ? 1 : 0), c.feet, c.scale); if (!c.happy && Math.sin(time * 3) > -.2) { g.fillStyle = '#ff8c7a'; g.font = `700 ${11 * c.scale}px Fredoka`; g.fillText('✦', c.x + 9 * c.scale, c.y - c.size * c.scale * .8); } }]);
+  for (const d of DOORS) if (!open.has(d.id) && d.kind) list.push([(d.box[3] + 1) * T - 4, () => drawDoor(g, d, time)]);
+  for (const { id, at, k } of CH.lamps) { const [x, y] = mid(at); list.push([y, () => { shadow(x, y, 11 * k); g.drawImage(lit.has(id) ? img.lantern : img.lantern_off, x - 16 * k, y - 38 * k, 32 * k, 40 * k); }]); }
+  for (const d of CH.decor) if (d.kind !== 'stairs') { const [x, y] = mid(d.at), im = decorArt(d); list.push([y + 4, () => { shadow(x, y + 3, im.width * .42); g.drawImage(d.kind === 'shroom' && !lit.has('glow') ? dimmed(im) : im, Math.round(x - im.width / 2), Math.round(y + 6 - im.height)); }]); }
+  for (const n of CH.npcs.filter(here)) { const [x, y] = mid(n.at), asleep = n.sleeps && !lit.has(n.sleeps), c = CRITTERS[n.id]; list.push([y, () => { shadow(x, y, 12); const up = Math.sin(time * 2 + x) > .3 ? 1 : 0; if (c && !c.flat) sprite(img[n.id + (n.grumpy ? '_grumpy' : '_iso')], c.size, 0, n.dir, x, y - up, c.feet); else { const im = img[n.id + (asleep ? '_sleep' : '_iso')]; g.drawImage(im, Math.round(x - im.width / 2), Math.round(y + 2 - im.height) - (asleep ? 0 : up)); } if (asleep) { g.fillStyle = '#fff'; g.font = '600 10px Fredoka'; g.fillText('z', x - 6, y - 26 - time * 6 % 8); g.fillText('Z', x, y - 33 - time * 6 % 8); } }]); }
+  if (STEPS[step]?.board || CH.steps.some(s => s.board)) { const s = STEPS.find(s => s.board), [x, y] = mid(s.at); list.push([y - 9, () => { shadow(x, y - 8, 13); g.fillStyle = '#5b3a20'; g.fillRect(x - 11, y - 24, 3, 17); g.fillRect(x + 8, y - 24, 3, 17); g.fillStyle = '#3b2414'; g.fillRect(x - 16, y - 41, 32, 22); g.fillStyle = '#a86b3c'; g.fillRect(x - 15, y - 40, 30, 20); g.fillStyle = '#fff3d6'; g.fillRect(x - 11, y - 38, 13, 15); g.fillRect(x + 4, y - 37, 8, 9); g.fillStyle = '#8b6f9c'; for (let i = 0; i < 4; i++) g.fillRect(x - 9, y - 35 + i * 3, 9, 1); }]); }
+  if (STEPS[step]?.note && !STEPS[step].board && !STEPS[step].talk) { const [x, y] = mid(STEPS[step].at), b = Math.round(Math.sin(time * 3) * 1.5); list.push([y - 8, () => { shadow(x, y, 8); g.fillStyle = '#3b2a4a'; g.fillRect(x - 7, y - 17 + b, 14, 16); g.fillStyle = '#fff3d6'; g.fillRect(x - 6, y - 16 + b, 12, 14); g.fillStyle = '#8b6f9c'; for (let i = 0; i < 4; i++) g.fillRect(x - 4, y - 14 + i * 3 + b, i === 3 ? 4 : 8, 1); }]); }
+  for (const [x, y] of gems.map(mid)) if (!shaded(Math.floor(x / T), Math.floor((y - 6) / T))) list.push([y, () => { shadow(x, y, 5); g.drawImage(img.gem, Math.round(x) - 8, Math.round(y - 15 + Math.sin(time * 3 + x) * 2)); }]);
+  for (const c of [...friends, ...crowd, ...(critter ? [critter] : [])]) list.push([c.y, () => { shadow(c.x, c.y, 10 * c.scale); if (c.flat) { const im = img[c.id + (c.happy ? '_iso' : '_grumpy')]; g.drawImage(im, Math.round(c.x - im.width / 2), Math.round(c.y + 2 - im.height - lift(c) - (Math.sin(time * 2.4) > .3 ? 1 : 0) - (c.moving ? Math.abs(Math.sin(c.walk)) * 6 : 0))); } const breathe = c.moving ? 1 + Math.floor(c.walk) % 6 : 0; if (!c.flat) sprite(img[c.id + (c.happy ? '_iso' : '_grumpy')], c.size, breathe, c.dir, c.x, c.y - lift(c) - (!c.moving && Math.sin(time * 2.4) > .3 ? 1 : 0), c.feet, c.scale); if (!c.happy && Math.sin(time * 3) > -.2) { g.fillStyle = '#ff8c7a'; g.font = `700 ${11 * c.scale}px Fredoka`; g.fillText('✦', c.x + 9 * c.scale, c.y - c.size * c.scale * .8); } }]);
   for (const d of dogs) list.push([d.y, () => { shadow(d.x, d.y, 10); const sit = d.nap > 0 || (!fight && !d.moving && d.still > 1.6 && !busy); if (sit) drawDog(g, d.id, d.x, d.y, 0, Math.min(8, d.nap ? 8 : Math.floor((d.still - 1.6) * 12)), true); else drawDog(g, d.id, d.x, d.y - lift(d), d.dir, d.moving ? 1 + Math.floor(d.walk) % 6 : 0); if (d.nap) { g.fillStyle = '#fff'; g.font = '600 10px Fredoka'; g.fillText('z', d.x + 12, d.y - 26 - time * 6 % 8); g.fillText('Z', d.x + 17, d.y - 33 - time * 6 % 8); } if (fight?.shield) { g.strokeStyle = `rgba(154,208,255,${.55 + Math.sin(time * 5) * .25})`; g.lineWidth = 1.5; g.beginPath(); g.arc(d.x, d.y - 13, 19, 0, 7); g.stroke(); } }]);
   list.push([penny.y, () => { shadow(penny.x, penny.y, 9); if (penny.act) { const f = Math.floor(penny.actT * 10); sprite(img.penny_cheer, 52, f < 9 ? f : 3 + (f - 3) % 6, 0, penny.x, penny.y, 43); } else if (penny.moving) sprite(img.penny_iso, 44, 1 + Math.floor(penny.walk * .8) % 6, penny.dir, penny.x, penny.y, 39); else sprite(img.penny_iso, 44, 0, penny.dir, penny.x, penny.y - (Math.sin(time * 2.2) > .5 ? 1 : 0), 39); }]);
   list.sort((a, b) => a[0] - b[0]).forEach(e => e[1]());
   // light: a dim purple room, warmed by lanterns, Penny and (later) Zero
-  dg.globalCompositeOperation = 'source-over'; dg.fillStyle = lit.has('big') ? '#cdbcc4' : '#6f6296'; dg.fillRect(0, 0, dark.width, dark.height);
-  if (!lit.has('dark')) { const k = zoom / 8; dg.fillStyle = '#0a0716'; dg.fillRect((35 * T - cam[0]) * k + dark.width / 2, (0 - cam[1]) * k + dark.height * .46, 13 * T * k, 9 * T * k); }
+  dg.globalCompositeOperation = 'source-over'; dg.fillStyle = lit.has(CH.brightBy) ? CH.bright : CH.dim; dg.fillRect(0, 0, dark.width, dark.height);
+  if (CH.dark && !lit.has(CH.dark.id)) { const k = zoom / 8, [a, b, c, d] = CH.dark.box; dg.fillStyle = '#0a0716'; dg.fillRect((a * T - cam[0]) * k + dark.width / 2, (b * T - cam[1]) * k + dark.height * .46, (c - a + 1) * T * k, (d - b + 1) * T * k); }
   dg.globalCompositeOperation = 'lighter'; const f = 1 + Math.sin(time * 7) * .02; glow(penny.x, penny.y - 12, 105, '255,214,160', .55);
-  if (lit.has('lantern')) glow(...mid([6, 2]), 150 * f, '255,190,110', .8); if (lit.has('big')) glow(...mid([15, 13]), 330 * f, '255,196,120', .8);
-  if (lit.has('dark')) { const z0 = dogs[1]; glow(z0.x, z0.y - 12, 95, '190,220,255', .55); glow(40 * T, 5 * T, 190, '220,225,255', .5); }
-  if (!lit.has('song')) glow(...mid([33, 16]), 60, '190,130,255', .7); if (STEPS[step]?.note) glow(...mid(STEPS[step].at), 60, '255,240,190', .9); if (critter) glow(critter.x, critter.y - 14, 70 * critter.scale, critter.happy ? '255,220,170' : '210,150,220', .45);
+  for (const l of CH.lamps) if (lit.has(l.id)) glow(...mid([l.at[0], l.at[1] - l.k]), l.r * f, l.k > 1 ? '255,196,120' : '255,190,110', .8);
+  if (lit.has('glow')) for (const d of CH.decor) if (d.kind === 'shroom') { const [x, y] = mid(d.at); glow(x, y - 16 * d.k, (50 + 50 * d.k) * f, { pink: '255,150,215', blue: '130,200,255', gold: '255,205,120' }[d.color], .6); }
+  if (CH.dark && lit.has('dark')) { const z0 = dogs[1]; glow(z0.x, z0.y - 12, 95, '190,220,255', .55); glow(40 * T, 5 * T, 190, '220,225,255', .5); }
+  if (CH.dark && !lit.has('song')) glow(...mid([33, 16]), 60, '190,130,255', .7); if (STEPS[step]?.note) glow(...mid(STEPS[step].at), 60, '255,240,190', .9); if (critter) glow(critter.x, critter.y - 14, 70 * critter.scale, critter.happy ? '255,220,170' : '210,150,220', .45);
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply'; g.imageSmoothingEnabled = true; g.drawImage(dark, 0, 0, view.width, view.height); g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false;
   g.setTransform(z, 0, 0, z, Math.round(view.width / 2 - cam[0] * z), Math.round(view.height * .46 - cam[1] * z));
   for (const p of fx) { g.globalAlpha = Math.min(1, p.t * 2); g.fillStyle = p.c; if (p.char) { g.font = '700 15px Fredoka'; g.fillText(p.char, p.x - 5, p.y); } else g.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); } g.globalAlpha = 1;
@@ -253,11 +267,18 @@ function steer() { // which way, and how hard, from 0 to 1
 for (const ev of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(ev, e => e.preventDefault());
 addEventListener('resize', resize);
 $('#goal').onclick = () => { wake(); idle = 0; if (!playing || busy) return; showWay(); if (STEPS[step]) say('penny', STEPS[step].goal + '.'); };
-async function begin(save) { wake(); reset(save); $('#card').hidden = true; playing = true; if (save) return say('penny', `Now, where were we? ${STEPS[step].goal}.`); busy = true; for (const p of INTRO) await page(p); busy = false; say('penny', 'Come on, pack! Slide your finger to walk.'); }
+async function begin(save) { wake(); reset(save); $('#card').hidden = true; playing = true; if (save) return say('penny', `Now, where were we? ${STEPS[step].goal}.`); busy = true; for (const p of CH.INTRO) await page(p); busy = false; say('penny', 'Come on, pack! Slide your finger to walk.'); }
 $('#play').onclick = () => begin(loadSave()); $('#over').onclick = () => { store(false); begin(); };
 
-$('#chapter').textContent = CHAPTER.title; $('#cardtext').innerHTML = CHAPTER.blurb; if (loadSave()) { $('#play').textContent = 'Keep going'; $('#over').hidden = false; }
-const art = Promise.all([loadArt(), document.fonts.load('600 16px Fredoka')]), splash = playSplash(art); await art; floor = buildFloor(); resize();
+// The title card. Every chapter can be opened from here; the last one played is picked first.
+function openChapter(n) {
+  chapter = n; useChapter(n); try { localStorage.setItem('pack-chapter', n); } catch { /* private mode */ } const saved = loadSave();
+  $('#chapter').textContent = CH.CHAPTER.title; $('#cardtext').innerHTML = CH.CHAPTER.blurb; $('#play').textContent = saved ? 'Keep going' : 'Play'; $('#over').hidden = !saved; [...$('#chapters').children].forEach((b, i) => b.classList.toggle('on', i === n - 1));
+  if (ready) { floor = buildFloor(); reset(saved); }
+}
+let ready = false; CHAPTERS.forEach((c, i) => { const b = document.createElement('button'); b.textContent = c.CHAPTER.title.split(':')[0]; b.onclick = () => { wake(); sfx.tap(); openChapter(i + 1); }; $('#chapters').append(b); });
+let first = 1; try { first = Math.min(CHAPTERS.length, +localStorage.getItem('pack-chapter') || 1); } catch { /* private mode */ } openChapter(first);
+const art = Promise.all([loadArt(), document.fonts.load('600 16px Fredoka')]), splash = playSplash(art); await art; ready = true; floor = buildFloor(); resize();
 for (const d of [...DOGS, { id: 'treat', name: 'Treats', cls: 'Cheer up!', color: '#d99a2b' }]) {
   const b = document.createElement('button'); b.dataset.id = d.id; b.style.setProperty('--c', d.color);
   let pic; if (d.id === 'treat') { [pic] = canvas(36, 33); const q = pic.getContext('2d'); q.fillStyle = '#5b3412'; q.fillRect(9, 12, 18, 10); for (const [x, y] of [[5, 8], [5, 17], [23, 8], [23, 17]]) q.fillRect(x, y, 8, 9); q.fillStyle = '#e3aa5b'; q.fillRect(9, 13, 18, 8); for (const [x, y] of [[6, 9], [6, 18], [24, 9], [24, 18]]) q.fillRect(x, y, 6, 7); } else pic = portrait(d.id);
@@ -267,4 +288,4 @@ for (const d of [...DOGS, { id: 'treat', name: 'Treats', cls: 'Cheer up!', color
 reset(loadSave()); let last = performance.now();
 (function frame(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; for (let i = 0; i < SPEED; i++) update(dt); draw(); requestAnimationFrame(frame); })(last);
 await splash;
-if (location.search.includes('speed')) window.game = { update, draw, get s() { return { step, busy, fight, penny, dogs, critter, gemCount, treats, playing, paws, zoom, cam }; }, command, tapTile: (x, y) => { idle = 0; if (!busy) penny.path = findPath(cell(penny), [x, y]); } };
+if (location.search.includes('speed')) window.game = { update, draw, get s() { return { step, chapter, friends, crowd, busy, fight, penny, dogs, critter, gemCount, treats, playing, paws, zoom, cam }; }, command, tapTile: (x, y) => { idle = 0; if (!busy) penny.path = findPath(cell(penny), [x, y]); } };

@@ -66,6 +66,9 @@ button { border: 0; cursor: pointer; touch-action: manipulation; }
 .foot { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; }
 .foot button { min-width: 84px; height: 58px; padding: 0 22px; border-radius: 29px; background: #ffb52e; box-shadow: 0 4px 0 #c77d10; font-size: 23px; font-weight: 600; } .foot .look { margin-right: auto; background: #fff; box-shadow: 0 4px 0 #cdb27a; }
 #chapter { color: #b0447f; font-size: 25px; font-weight: 600; }
+#chapters { display: flex; justify-content: center; gap: 10px; margin-top: 12px; }
+#chapters button { padding: 9px 18px; border-radius: 20px; background: #ece0c5; color: #6d6080; font-size: 18px; font-weight: 600; } #chapters button.on { background: #6a45c9; color: #fff; }
+.paper .text h2 { margin-top: 22px; padding-top: 14px; border-top: 3px dashed #e5cd9a; font-size: 23px; }
 #over { display: block; margin: 16px auto 0; padding: 10px 24px; border-radius: 22px; background: #ece0c5; font-size: 18px; font-weight: 500; }
 #version { display: block; margin-top: 12px; font-size: 13px; color: #6d6080; }
 @media (max-width: 600px) {

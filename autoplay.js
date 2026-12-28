@@ -1,9 +1,10 @@
 // Test only: plays the floor by itself. In the console of ?speed=1: (await import('./autoplay.js')).play()
 import { STEPS } from './js/data.js';
-import { PUZZLES } from './js/story.js';
-const RIGHT = Object.values(PUZZLES).map(p => p.options.find(o => o.ok).say);
-export async function play({ until = 99, wrong = false, resume = false, pick = 'tip', die = null } = {}) {
+import { CHAPTERS } from './js/data.js';
+const RIGHT = CHAPTERS.flatMap(c => Object.values(c.PUZZLES)).map(p => p.options.find(o => o.ok).say);
+export async function play({ chapter = 0, until = 99, wrong = false, resume = false, pick = 'tip', die = null } = {}) {
   const log = [], dogFor = { magic: 'virgil', smash: 'sally', light: 'zero', lock: 'jack', song: 'disa' }; let t = 0, turns = 0, stepAt = 0, cur = -1; const real = Math.random; if (die) Math.random = () => (die - .5) / 20;
+  if (chapter && !game.s.playing) document.querySelectorAll('#chapters button')[chapter - 1].click();
   const btn = document.querySelector(resume ? '#play' : document.querySelector('#over').hidden ? '#play' : '#over'); if (!game.s.playing) btn.click();
   while (t < 900) {
     for (let i = 0; i < 6; i++) { game.update(1 / 60); t += 1 / 60; await null; await null; await null; }
