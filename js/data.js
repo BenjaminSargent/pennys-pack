@@ -1,6 +1,10 @@
 // Everything about the floor and the pack that is worth tweaking lives here.
 import * as story from './story.js';
 import { TWO } from './market.js';
+import { THREE } from './chapter3.js';
+import { FOUR } from './chapter4.js';
+import { FIVE } from './chapter5.js';
+import { SIX } from './chapter6.js';
 
 export const T = 24; // one tile, in game pixels
 
@@ -15,7 +19,7 @@ export const DOGS = [
 // A chapter is a map, a list of steps and its words. Rooms are [left, top, right, bottom] in tiles; everything else is rock.
 // `at` is the thing, `stand` is where the dog goes to use it. In critters, `need` is the dog that helps most and `mood` is how many hearts cheer it up.
 const ONE = {
-  ...story, key: 'pack-chapter1', allDone: 'All the lanterns are lit!', friends: 2,
+  ...story, key: 'pack-chapter1', allDone: 'All the lanterns are lit!', friends: 2, outro: 'But who is S? The trail goes deeper...',
   size: [47, 23], start: [6, 6],
   rooms: [[1, 2, 9, 8], [12, 2, 20, 8], [23, 2, 32, 8], [35, 2, 45, 8], [34, 13, 45, 20], [12, 13, 31, 20]],
   doors: [
@@ -42,7 +46,7 @@ const ONE = {
     bear: { name: 'Grumble Bear', size: 36, feet: 33, scale: 2, mood: 9, need: 'disa', hello: 'GRRR! I can not sleep!', hint: 'The bear is so tired. A soft song might help it rest.', solved: 'The song makes the bear sway!', grump: 'The bear stomps!', bye: 'Yawn. Thank you, little pack.', dir: 1, then: 'Now, the great lantern!' },
   },
 };
-export const CHAPTERS = [ONE, TWO];
+export const CHAPTERS = [ONE, TWO, THREE, FOUR, FIVE, SIX];
 
 // The chapter being played. These names always point at the current one.
 export let CH, SIZE, ROOMS, DOORS, GEMS, START, STEPS, CRITTERS;

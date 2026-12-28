@@ -33,12 +33,13 @@ function advance() { step++; placeCritter(); store(step < STEPS.length); }
 
 const inside = ([a, b, c, d], x, y) => x >= a && y >= b && x <= c && y <= d;
 const shaded = (x, y) => CH.dark && !lit.has(CH.dark.id) && inside(CH.dark.box, x, y);
-const blocked = (x, y) => CH.decor.some(({ kind, at: [a, b] }) => kind === 'stairs' ? inside([a - 1, b - 1, a + 1, b + 1], x, y) : y === b && Math.abs(x - a) <= (kind === 'stall' ? 1 : 0));
+const blocked = (x, y) => CH.decor.some(({ kind, at: [a, b] }) => kind === 'stairs' ? inside([a - 1, b - 1, a + 1, b + 1], x, y) : y === b && Math.abs(x - a) <= (['stall', 'shelf', 'nest'].includes(kind) ? 1 : 0));
 const walkable = (x, y) => { if (!isFloor(x, y)) return false; const d = doorAt(x, y); if (d && !open.has(d.id)) return false; return !shaded(x, y) && !blocked(x, y); };
 const cell = o => [Math.floor(o.x / T), Math.floor((o.y - 6) / T)];
 // Room for Penny's feet at this spot? Walls are tested one direction at a time, so she slides along them.
 // Lanterns and a happy bear are solid too, but only from the outside, so nobody can ever get stuck in one.
-const here = n => (!n.until || STEPS.findIndex(s => s.id === n.until) >= step);
+const lampOn = l => l.on || lit.has(l.id), GLOWS = ['shroom', 'crystal'];
+const here = n => !(n.gone && lit.has(n.gone)) && !(n.from && !lit.has(n.from)) && (!n.until || STEPS.findIndex(s => s.id === n.until) >= step);
 const solids = () => [...CH.lamps.map(l => [...mid(l.at), l.k]), ...crowd.map(c => [c.x, c.y, c.scale]), ...CH.npcs.filter(here).map(n => [...mid(n.at), 1])];
 const bumps = (x, y) => solids().some(([a, b, k]) => { const far = (p, q) => Math.hypot((p - a) / (13 * k + 6), (q - b) / (7 * k + 4)), now = far(x, y); return now < 1 && now < far(penny.x, penny.y); });
 const fits = (x, y) => !bumps(x, y) && [-6, 6].every(a => [-10, 4].every(b => walkable(Math.floor((x + a) / T), Math.floor((y + b) / T))));
@@ -74,12 +75,14 @@ function say(who, text, hold = 4 + text.split(' ').length * 1.3) {
 const tell = (who, text) => new Promise(r => { say(who, text, Infinity); onNext = r; $('#next').hidden = false; });
 $('#next').onclick = () => { const r = onNext; if (!r) return; onNext = null; wake(); sfx.tap(); $('#say').hidden = true; sayTimer = 0; r(); };
 // A sheet of paper: a story page, a note, or a puzzle whose answer is in the words.
-function page({ title, text, options = [], book = false }) {
+// With `order` the options are steps to tap one after another; with `choice` every answer is right. It gives back the option that was picked.
+function page({ title, text, options = [], book = false, order = false, choice = false, hint, done }) {
   const el = $('#page'), go = el.querySelector('.go'), why = el.querySelector('.why'), opts = el.querySelector('.options'); el.querySelector('h2').textContent = title; el.querySelector('.text').replaceChildren(...text.map(para)); el.querySelector('.text').scrollTop = 0;
-  why.hidden = true; go.hidden = options.length > 0; el.querySelector('.look').hidden = !book; $('#say').hidden = true; el.hidden = false; idle = 0;
+  why.hidden = true; go.hidden = options.length > 0; el.querySelector('.look').hidden = !book; $('#say').hidden = true; el.hidden = false; el.firstElementChild.scrollTop = 0; idle = 0;
+  let next = 0, picked; const mixed = options.map(o => [Math.random(), o]).sort((a, b) => a[0] - b[0]).map(([, o]) => o); if (order && mixed[0] === options[0]) mixed.push(mixed.shift()); // never dealt already in order
   return new Promise(r => {
-    opts.replaceChildren(...options.map(o => [Math.random(), o]).sort((a, b) => a[0] - b[0]).map(([, o]) => { const b = document.createElement('button'); b.textContent = o.say; b.onclick = () => { if (!go.hidden) return; why.replaceChildren(...words(o.why)); why.hidden = false; b.classList.add(o.ok ? 'yes' : 'no'); if (o.ok) { go.hidden = false; sfx.win(); } else sfx.bark(1.4); why.scrollIntoView({ block: 'nearest' }); }; return b; }));
-    go.onclick = () => { el.hidden = true; sfx.tap(); idle = 0; r(); };
+    opts.className = order ? 'options order' : 'options'; opts.replaceChildren(...mixed.map(o => { const b = document.createElement('button'); b.textContent = o.say; b.onclick = () => { if (!go.hidden || b.classList.contains('yes')) return; let ok = o.ok || choice, note = o.why; if (order) { const right = o === options[next]; if (right) { b.classList.add('yes'); b.dataset.n = ++next; sfx.gem(); } ok = next === options.length; note = ok ? done : right ? 'Good! What comes next?' : hint; } why.replaceChildren(...words(note)); why.hidden = false; if (!order) b.classList.add(ok ? 'yes' : 'no'); picked = o; if (ok) { go.hidden = false; sfx.win(); } else if (!order || note === hint) sfx.bark(1.4); why.scrollIntoView({ block: 'nearest' }); }; return b; }));
+    go.onclick = () => { el.hidden = true; sfx.tap(); idle = 0; r(picked); };
   });
 }
 async function clue(id) { sfx.gem(); await page(CH.CLUES[id]); if (!clues.includes(id)) clues.push(id); const b = $('#clues'); b.classList.remove('new'); void b.offsetWidth; b.classList.add('new'); hud(); }
@@ -90,7 +93,11 @@ function openBook() { // this chapter's clues first, then the ones from earlier 
 }
 $('#clues').onclick = $('#page .look').onclick = () => { if (playing) openBook(); }; $('#book .go').onclick = () => { $('#book').hidden = true; idle = 0; };
 async function lines(list = []) { for (const l of list) await tell(...l); }
-async function readNote(s) { busy = true; penny.path = []; if (s.talk) penny.dir = facing(mid(s.at)[0] - penny.x, mid(s.at)[1] - penny.y); await lines(s.before); await clue(s.note); await lines(s.after); for (const p of s.puzzles || []) await page(CH.PUZZLES[p]); await lines(s.end); advance(); busy = false; idle = 0; hud(); if (step === STEPS.length) finish(); }
+async function hatch(s) { // the last decision, and what comes of it
+  const o = await page(CH.PUZZLES[s.choice]); await page(o.tale); for (const p of CH.HATCH) await page(p);
+  lit.add(s.id); sfx.magic(); sfx.win(); shake = .4; const [x, y] = mid(s.at); for (let i = 0; i < 4; i++) { burst(x, y - 20, ['#ffd84a', '#fff', '#ffb52e', '#f07fc0'], 40, 150); [...dogs, ...crowd].forEach(hopOnce); await wait(450); }
+}
+async function readNote(s) { busy = true; penny.path = []; if (s.talk) penny.dir = facing(mid(s.at)[0] - penny.x, mid(s.at)[1] - penny.y); await lines(s.before); if (s.note) await clue(s.note); await lines(s.after); if (s.choice) await hatch(s); for (const p of s.puzzles || []) await page(CH.PUZZLES[p]); await lines(s.end); advance(); busy = false; idle = 0; hud(); if (step === STEPS.length) finish(); }
 function hud() {
   $('#clues em').textContent = clues.length || '';
   const s = STEPS[step]; $('#goal span').textContent = s ? s.goal : CH.allDone;
@@ -122,7 +129,8 @@ async function command(id) {
   if (d.for !== s.need) { hopOnce(d); sfx.bark(1.2); return say('penny', `Good try, ${d.name}! ${s.ask}`); }
   busy = true; penny.path = []; hud();
   await runPath(d, s.stand); const [tx, ty] = mid(s.at); d.dir = facing(tx - d.x, ty - d.y); await wait(250);
-  if (s.need === 'smash') { say(id, 'Here I go!'); await runTo(d, d.x - 34, d.y, 70); await wait(350); d.dir = 2; await runTo(d, tx - 16, d.y, 330); sfx.smash(); shake = .5; burst(tx, ty - 6, ['#94785f', '#c0a283', '#6d5b4a'], 34, 95); }
+  if (s.soft) { sfx.click(); await runTo(d, d.x + 7, d.y, 14); await wait(500); }
+  else if (s.need === 'smash') { say(id, 'Here I go!'); await runTo(d, d.x - 34, d.y, 70); await wait(350); d.dir = 2; await runTo(d, tx - 16, d.y, 330); sfx.smash(); shake = .5; burst(tx, ty - 6, ['#94785f', '#c0a283', '#6d5b4a'], 34, 95); }
   if (s.need === 'magic') { sfx.magic(); burst(tx, ty - 16, ['#ffd84a', '#9a7bf5', '#fff'], 26, 45); }
   if (s.need === 'light') { sfx.magic(); burst(d.x, d.y - 14, ['#fff', '#ffe89a', '#9ad0ff'], 34, 90); }
   if (s.need === 'lock') { sfx.click(); await wait(400); sfx.click(); burst(tx, ty, ['#ffd84a', '#fff'], 14, 40); }
@@ -135,7 +143,8 @@ async function singing(d) { sfx.song(); for (let i = 0; i < 5; i++) { fx.push({ 
 function showWay() { const s = STEPS[step]; if (!s) return; const p = findPath(cell(penny), (s.stand || s.at).map(Math.floor)); paws = []; let last = [penny.x, penny.y], k = 0; for (const q of p) { paws.push({ x: (last[0] + q[0]) / 2, y: (last[1] + q[1]) / 2, d: k++ * .09, a: facing(q[0] - last[0], q[1] - last[1]), t: 5 }); last = q; } }
 async function finish() {
   const me = session; busy = true; sfx.win(); penny.act = 'cheer'; penny.actT = 0; for (let i = 0; i < 6; i++) { dogs.forEach(hopOnce); burst(penny.x, penny.y - 30, ['#ffd84a', '#f07fc0', '#9ad0ff', '#6fdc8c'], 16, 100); await wait(500); }
-  if (me !== session) return; playing = false; const more = chapter < CHAPTERS.length, found = `You found ${clues.length} clues, ${gemCount} of ${GEMS.length} gems and ${CH.friends} new friends.<br>But who is S? ${more ? 'The trail goes deeper...' : 'To be continued...'}`, title = CH.CHAPTER.title.split(':')[0] + ' is done!';
+  if (me !== session) return; playing = false; const more = chapter < CHAPTERS.length, found = `You found ${clues.length} clues, ${gemCount} of ${GEMS.length} gems and ${CH.friends} new friends.<br>${CH.outro}`, title = CH.theEnd ? 'The End' : CH.CHAPTER.title.split(':')[0] + ' is done!';
+  try { localStorage.setItem('pack-done', Math.max(chapter, +localStorage.getItem('pack-done') || 0)); } catch { /* private mode */ } locks();
   if (more) { openChapter(chapter + 1); $('#play').textContent = 'Next chapter'; } else { $('#play').textContent = 'Play again'; $('#over').hidden = true; } $('#chapter').textContent = title; $('#cardtext').innerHTML = found; $('#card').hidden = false;
 }
 
@@ -200,7 +209,7 @@ function update(dt) {
   for (const p of paws) p.t -= dt; paws = paws.filter(p => p.t > 0);
   if (!playing) return;
   gems = gems.filter(p => { const [x, y] = mid(p); if (![penny, ...dogs].some(o => Math.hypot(o.x - x, o.y - y) < 17)) return true; gemCount++; $('#gems span').textContent = gemCount; sfx.gem(); burst(x, y - 6, ['#ff6f9f', '#fff'], 8, 40); return false; });
-  if (!busy) { look(); const s = STEPS[step]; if (s?.note && Math.hypot(penny.x - mid(s.at)[0], penny.y - mid(s.at)[1]) < (s.talk ? 46 : 32)) readNote(s); if (s?.fight && Math.hypot(penny.x - critter.x, penny.y - critter.y) < T * (critter.scale > 1 ? 6 : 4.4)) startFight(); }
+  if (!busy) { look(); const s = STEPS[step]; if ((s?.note || s?.choice) && Math.hypot(penny.x - mid(s.at)[0], penny.y - mid(s.at)[1]) < (s.talk ? 46 : 32)) readNote(s); if (s?.fight && Math.hypot(penny.x - critter.x, penny.y - critter.y) < T * (critter.scale > 1 ? 6 : 4.4)) startFight(); }
   const was = idle; idle += dt; if (Math.floor(was) !== Math.floor(idle)) hud(); if (!busy && was < 30 && idle >= 30) { idle = 23; if (nearStep() && STEPS[step]?.ask) say('penny', STEPS[step].ask, Infinity); else showWay(); }
 }
 
@@ -221,9 +230,10 @@ function draw() {
   for (const p of paws) if (5 - p.t > p.d) { g.save(); g.translate(p.x, p.y); g.rotate(Math.PI - p.a * Math.PI / 4); g.globalAlpha = Math.min(1, p.t); g.fillStyle = '#fff2a8'; for (const [a, b, r] of [[0, 1.5, 3], [-3.6, -2, 1.5], [-1.2, -4, 1.5], [1.6, -4, 1.5], [3.8, -2, 1.5]]) { g.beginPath(); g.arc(a, b, r, 0, 7); g.fill(); } g.restore(); }
   const list = [];
   for (const d of DOORS) if (!open.has(d.id) && d.kind) list.push([(d.box[3] + 1) * T - 4, () => drawDoor(g, d, time)]);
-  for (const { id, at, k } of CH.lamps) { const [x, y] = mid(at); list.push([y, () => { shadow(x, y, 11 * k); g.drawImage(lit.has(id) ? img.lantern : img.lantern_off, x - 16 * k, y - 38 * k, 32 * k, 40 * k); }]); }
-  for (const d of CH.decor) if (d.kind !== 'stairs') { const [x, y] = mid(d.at), im = decorArt(d); list.push([y + 4, () => { shadow(x, y + 3, im.width * .42); g.drawImage(d.kind === 'shroom' && !lit.has('glow') ? dimmed(im) : im, Math.round(x - im.width / 2), Math.round(y + 6 - im.height)); }]); }
-  for (const n of CH.npcs.filter(here)) { const [x, y] = mid(n.at), asleep = n.sleeps && !lit.has(n.sleeps), c = CRITTERS[n.id]; list.push([y, () => { shadow(x, y, 12); const up = Math.sin(time * 2 + x) > .3 ? 1 : 0; if (c && !c.flat) sprite(img[n.id + (n.grumpy ? '_grumpy' : '_iso')], c.size, 0, n.dir, x, y - up, c.feet); else { const im = img[n.id + (asleep ? '_sleep' : '_iso')]; g.drawImage(im, Math.round(x - im.width / 2), Math.round(y + 2 - im.height) - (asleep ? 0 : up)); } if (asleep) { g.fillStyle = '#fff'; g.font = '600 10px Fredoka'; g.fillText('z', x - 6, y - 26 - time * 6 % 8); g.fillText('Z', x, y - 33 - time * 6 % 8); } }]); }
+  for (const { id, at, k, on } of CH.lamps) { const [x, y] = mid(at); list.push([y, () => { shadow(x, y, 11 * k); g.drawImage(on || lit.has(id) ? img.lantern : img.lantern_off, x - 16 * k, y - 38 * k, 32 * k, 40 * k); }]); }
+  for (const d of CH.decor) if (d.kind !== 'stairs') { const [x, y] = mid(d.at), im = decorArt(d); list.push([y + 4, () => { shadow(x, y + 3, im.width * .42); g.drawImage(GLOWS.includes(d.kind) && !lit.has(CH.brightBy) ? dimmed(im) : im, Math.round(x - im.width / 2), Math.round(y + 6 - im.height)); }]); }
+  STEPS.forEach((s, i) => { if (i > step && s.fight && !s.late) { const [x, y] = mid(s.at), c = CRITTERS[s.fight], im = img[s.fight + '_grumpy']; list.push([y, () => { shadow(x, y, 10 * c.scale); if (c.flat) g.drawImage(im, Math.round(x - im.width / 2), Math.round(y + 2 - im.height)); else sprite(im, c.size, 0, c.dir, x, y, c.feet, c.scale); }]); } });
+  for (const n of CH.npcs.filter(here)) { const [x, y] = mid(n.at), asleep = n.sleeps && !lit.has(n.sleeps), c = CRITTERS[n.id]; list.push([y, () => { shadow(x, y, 12); const up = Math.sin(time * 2 + x) > .3 ? 1 : 0; if (c && !c.flat) sprite(img[n.id + (n.grumpy ? '_grumpy' : '_iso')], c.size, 0, n.dir, x, y - up, c.feet); else { const im = img[n.id + (asleep ? '_sleep' : '_iso')]; g.drawImage(im, Math.round(x - im.width / 2), Math.round(y + 2 - im.height) - (n.up || 0) - (asleep ? 0 : up)); } if (asleep) { g.fillStyle = '#fff'; g.font = '600 10px Fredoka'; g.fillText('z', x - 6, y - 26 - time * 6 % 8); g.fillText('Z', x, y - 33 - time * 6 % 8); } }]); }
   if (STEPS[step]?.board || CH.steps.some(s => s.board)) { const s = STEPS.find(s => s.board), [x, y] = mid(s.at); list.push([y - 9, () => { shadow(x, y - 8, 13); g.fillStyle = '#5b3a20'; g.fillRect(x - 11, y - 24, 3, 17); g.fillRect(x + 8, y - 24, 3, 17); g.fillStyle = '#3b2414'; g.fillRect(x - 16, y - 41, 32, 22); g.fillStyle = '#a86b3c'; g.fillRect(x - 15, y - 40, 30, 20); g.fillStyle = '#fff3d6'; g.fillRect(x - 11, y - 38, 13, 15); g.fillRect(x + 4, y - 37, 8, 9); g.fillStyle = '#8b6f9c'; for (let i = 0; i < 4; i++) g.fillRect(x - 9, y - 35 + i * 3, 9, 1); }]); }
   if (STEPS[step]?.note && !STEPS[step].board && !STEPS[step].talk) { const [x, y] = mid(STEPS[step].at), b = Math.round(Math.sin(time * 3) * 1.5); list.push([y - 8, () => { shadow(x, y, 8); g.fillStyle = '#3b2a4a'; g.fillRect(x - 7, y - 17 + b, 14, 16); g.fillStyle = '#fff3d6'; g.fillRect(x - 6, y - 16 + b, 12, 14); g.fillStyle = '#8b6f9c'; for (let i = 0; i < 4; i++) g.fillRect(x - 4, y - 14 + i * 3 + b, i === 3 ? 4 : 8, 1); }]); }
   for (const [x, y] of gems.map(mid)) if (!shaded(Math.floor(x / T), Math.floor((y - 6) / T))) list.push([y, () => { shadow(x, y, 5); g.drawImage(img.gem, Math.round(x) - 8, Math.round(y - 15 + Math.sin(time * 3 + x) * 2)); }]);
@@ -235,10 +245,10 @@ function draw() {
   dg.globalCompositeOperation = 'source-over'; dg.fillStyle = lit.has(CH.brightBy) ? CH.bright : CH.dim; dg.fillRect(0, 0, dark.width, dark.height);
   if (CH.dark && !lit.has(CH.dark.id)) { const k = zoom / 8, [a, b, c, d] = CH.dark.box; dg.fillStyle = '#0a0716'; dg.fillRect((a * T - cam[0]) * k + dark.width / 2, (b * T - cam[1]) * k + dark.height * .46, (c - a + 1) * T * k, (d - b + 1) * T * k); }
   dg.globalCompositeOperation = 'lighter'; const f = 1 + Math.sin(time * 7) * .02; glow(penny.x, penny.y - 12, 105, '255,214,160', .55);
-  for (const l of CH.lamps) if (lit.has(l.id)) glow(...mid([l.at[0], l.at[1] - l.k]), l.r * f, l.k > 1 ? '255,196,120' : '255,190,110', .8);
-  if (lit.has('glow')) for (const d of CH.decor) if (d.kind === 'shroom') { const [x, y] = mid(d.at); glow(x, y - 16 * d.k, (50 + 50 * d.k) * f, { pink: '255,150,215', blue: '130,200,255', gold: '255,205,120' }[d.color], .6); }
-  if (CH.dark && lit.has('dark')) { const z0 = dogs[1]; glow(z0.x, z0.y - 12, 95, '190,220,255', .55); glow(40 * T, 5 * T, 190, '220,225,255', .5); }
-  if (CH.dark && !lit.has('song')) glow(...mid([33, 16]), 60, '190,130,255', .7); if (STEPS[step]?.note) glow(...mid(STEPS[step].at), 60, '255,240,190', .9); if (critter) glow(critter.x, critter.y - 14, 70 * critter.scale, critter.happy ? '255,220,170' : '210,150,220', .45);
+  for (const l of CH.lamps) if (lampOn(l)) glow(...mid([l.at[0], l.at[1] - l.k]), l.r * f, l.k > 1 ? '255,196,120' : '255,190,110', .8);
+  for (const d of CH.decor) if (d.kind === 'candle') { const [x, y] = mid(d.at); glow(x, y - 22, 85 * f, '255,200,120', .6); } else if (GLOWS.includes(d.kind) && lit.has(CH.brightBy)) { const [x, y] = mid(d.at); glow(x, y - 16 * d.k, (50 + 50 * d.k) * f, { pink: '255,150,215', blue: '130,200,255', gold: '255,205,120' }[d.color], .6); }
+  if (CH.dark && lit.has('dark')) { const z0 = dogs[1]; glow(z0.x, z0.y - 12, 95, '190,220,255', .55); const [a, b, c, d] = CH.dark.box; glow((a + c + 1) / 2 * T, (b + d + 1) / 2 * T, 190, '220,225,255', .5); }
+  for (const d of DOORS) if (d.kind === 'song' && !open.has(d.id)) glow(...mid([d.box[2], d.box[1]]), 60, '190,130,255', .7); if (STEPS[step]?.note) glow(...mid(STEPS[step].at), 60, '255,240,190', .9); if (critter) glow(critter.x, critter.y - 14, 70 * critter.scale, critter.happy ? '255,220,170' : '210,150,220', .45);
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply'; g.imageSmoothingEnabled = true; g.drawImage(dark, 0, 0, view.width, view.height); g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false;
   g.setTransform(z, 0, 0, z, Math.round(view.width / 2 - cam[0] * z), Math.round(view.height * .46 - cam[1] * z));
   for (const p of fx) { g.globalAlpha = Math.min(1, p.t * 2); g.fillStyle = p.c; if (p.char) { g.font = '700 15px Fredoka'; g.fillText(p.char, p.x - 5, p.y); } else g.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); } g.globalAlpha = 1;
@@ -276,7 +286,13 @@ function openChapter(n) {
   $('#chapter').textContent = CH.CHAPTER.title; $('#cardtext').innerHTML = CH.CHAPTER.blurb; $('#play').textContent = saved ? 'Keep going' : 'Play'; $('#over').hidden = !saved; [...$('#chapters').children].forEach((b, i) => b.classList.toggle('on', i === n - 1));
   if (ready) { floor = buildFloor(); reset(saved); }
 }
-let ready = false; CHAPTERS.forEach((c, i) => { const b = document.createElement('button'); b.textContent = c.CHAPTER.title.split(':')[0]; b.onclick = () => { wake(); sfx.tap(); openChapter(i + 1); }; $('#chapters').append(b); });
+let ready = false;
+// Chapters open one by one, so nobody sees the ending early. One and two were always open.
+function unlocked(n) { if (n < 3) return true; try { return n <= (+localStorage.getItem('pack-done') || 0) + 1; } catch { return true; } }
+function locks() { [...$('#chapters').children].forEach((b, i) => b.classList.toggle('locked', !unlocked(i + 1))); } CHAPTERS.forEach((c, i) => { const b = document.createElement('button'); b.textContent = i + 1; b.setAttribute('aria-label', c.CHAPTER.title); let hold; b.onclick = () => { wake(); if (!unlocked(i + 1)) { sfx.bark(1.2); $('#cardtext').textContent = `Finish chapter ${i} first. No peeking!`; return; } sfx.tap(); openChapter(i + 1); }; $('#chapters').append(b);
+  // for grown-ups: hold a locked chapter for three seconds to open it anyway
+  b.onpointerdown = () => { hold = setTimeout(() => { try { localStorage.setItem('pack-done', Math.max(i, +localStorage.getItem('pack-done') || 0)); } catch { /* private mode */ } locks(); openChapter(i + 1); }, 3000); }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(hold); });
+locks();
 let first = 1; try { first = Math.min(CHAPTERS.length, +localStorage.getItem('pack-chapter') || 1); } catch { /* private mode */ } openChapter(first);
 const art = Promise.all([loadArt(), document.fonts.load('600 16px Fredoka')]), splash = playSplash(art); await art; ready = true; floor = buildFloor(); resize();
 for (const d of [...DOGS, { id: 'treat', name: 'Treats', cls: 'Cheer up!', color: '#d99a2b' }]) {
