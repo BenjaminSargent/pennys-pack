@@ -1,11 +1,11 @@
 // Pocket Change Games splash as a tiny scene from this story. It is dark, and two eyes are watching.
 // Virgil lights the lantern, the eyes slip away, the pack's paw coin jumps out of the pocket, and Penny and the pack trot in.
-// Plays once per opening (not on a reload). A tap skips it.
+// Plays every time the game loads. A tap skips it. (Tests skip it with ?speed and a 'splash' mark in sessionStorage.)
 import { drawDog, img } from './art.js';
 const BG = '27,24,38', SPELL = .75, LIT = 1.25, COIN = 1.35, FIRST = 9, LANDS = COIN + (30 - FIRST) / 24, OVER = 4.5, FEET = 236;
 export function playSplash(ready) {
-  const el = document.querySelector('#splash'), g = el.firstElementChild.getContext('2d'); let seen, art = false;
-  try { seen = sessionStorage.getItem('splash'); sessionStorage.setItem('splash', '1'); } catch { /* private mode: just show it */ }
+  const el = document.querySelector('#splash'), g = el.firstElementChild.getContext('2d'); let art = false, seen = false;
+  try { seen = location.search.includes('speed') && sessionStorage.getItem('splash'); } catch { /* private mode: just show it */ }
   if (seen) { el.remove(); return ready; }
   el.hidden = false; ready.then(() => { art = true; });
   return new Promise(done => {
