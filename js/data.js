@@ -5,6 +5,12 @@ import { THREE } from './chapter3.js';
 import { FOUR } from './chapter4.js';
 import { FIVE } from './chapter5.js';
 import { SIX } from './chapter6.js';
+import { T1 } from './tale1.js';
+import { T2 } from './tale2.js';
+import { T3 } from './tale3.js';
+import { T4 } from './tale4.js';
+import { T5 } from './tale5.js';
+import { T6 } from './tale6.js';
 
 export const T = 24; // one tile, in game pixels
 
@@ -46,7 +52,15 @@ const ONE = {
     bear: { name: 'Grumble Bear', size: 36, feet: 33, scale: 2, mood: 9, need: 'disa', hello: 'GRRR! I can not sleep!', hint: 'The bear is so tired. A soft song might help it rest.', solved: 'The song makes the bear sway!', grump: 'The bear stomps!', bye: 'Yawn. Thank you, little pack.', dir: 1, then: 'Now, the great lantern!' },
   },
 };
-export const CHAPTERS = [ONE, TWO, THREE, FOUR, FIVE, SIX];
+export const CHAPTERS = [ONE, TWO, THREE, FOUR, FIVE, SIX, T1, T2, T3, T4, T5, T6];
+export const BOOKS = [{ name: 'Book One', title: 'The Lantern Thief' }, { name: 'Book Two', title: 'The Story With No Ending' }];
+export const bookOf = c => c.book || 1;
+// Friends who walk with the pack from the start of a chapter (`friendly`).
+export const FRIENDS = { cat: ONE.critters.cat, ember: { flat: true, size: 26, scale: 1, fly: 9 } };
+// Scenery that is three tiles wide, and scenery that can be walked over.
+export const WIDE = ['stall', 'shelf', 'nest', 'bench', 'lighthouse', 'castle', 'house'], UNDERFOOT = ['blot'];
+// What Penny has chosen in Book Two. These are only used if a chapter was skipped.
+export const DEFAULTS = { dragon: 'Ember', jack: 'brave', word: 'Suddenly', boat: 'The Brave Biscuit', line: '“You don’t have to be big to be brave,”', end: T6.PUZZLES.ending.options[0].set.end, title: 'The Bravest Drop of Ink' };
 
 // The chapter being played. These names always point at the current one.
 export let CH, SIZE, ROOMS, DOORS, GEMS, START, STEPS, CRITTERS;

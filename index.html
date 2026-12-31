@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Penny's Pack">
 <meta name="theme-color" content="#241c36">
 <link rel="icon" href="assets/gem.png">
-<!-- versions: written by tools/publish.sh --><link rel="stylesheet" href="style.css?v=8"><script type="importmap">{"imports": {"./js/art.js": "./js/art.js?v=8", "./js/chapter3.js": "./js/chapter3.js?v=8", "./js/chapter4.js": "./js/chapter4.js?v=8", "./js/chapter5.js": "./js/chapter5.js?v=8", "./js/chapter6.js": "./js/chapter6.js?v=8", "./js/data.js": "./js/data.js?v=8", "./js/main.js": "./js/main.js?v=8", "./js/market.js": "./js/market.js?v=8", "./js/sound.js": "./js/sound.js?v=8", "./js/splash.js": "./js/splash.js?v=8", "./js/story.js": "./js/story.js?v=8", "./js/story2.js": "./js/story2.js?v=8"}}</script><!-- /versions -->
+<!-- versions: written by tools/publish.sh --><link rel="stylesheet" href="style.css?v=9"><script type="importmap">{"imports": {"./js/art.js": "./js/art.js?v=9", "./js/art2.js": "./js/art2.js?v=9", "./js/chapter3.js": "./js/chapter3.js?v=9", "./js/chapter4.js": "./js/chapter4.js?v=9", "./js/chapter5.js": "./js/chapter5.js?v=9", "./js/chapter6.js": "./js/chapter6.js?v=9", "./js/data.js": "./js/data.js?v=9", "./js/main.js": "./js/main.js?v=9", "./js/market.js": "./js/market.js?v=9", "./js/sound.js": "./js/sound.js?v=9", "./js/splash.js": "./js/splash.js?v=9", "./js/story.js": "./js/story.js?v=9", "./js/story2.js": "./js/story2.js?v=9", "./js/tale1.js": "./js/tale1.js?v=9", "./js/tale2.js": "./js/tale2.js?v=9", "./js/tale3.js": "./js/tale3.js?v=9", "./js/tale4.js": "./js/tale4.js?v=9", "./js/tale5.js": "./js/tale5.js?v=9", "./js/tale6.js": "./js/tale6.js?v=9"}}</script><!-- /versions -->
 </head>
 <body>
 <div id="splash" hidden><canvas width="320" height="240"></canvas></div>
@@ -39,13 +39,15 @@
 <div id="book" hidden><div class="paper"><h2>Clue Book</h2><div class="text"></div><div class="foot"><button class="go">Close</button></div></div></div>
 <div id="card"><div>
   <h1>Penny's Pack</h1>
+  <div id="books"></div>
   <h2 id="chapter"></h2>
   <p id="cardtext"></p>
   <div id="chapters"></div>
   <div id="lineup"></div>
   <button id="play">Play</button>
   <button id="over" hidden>Start over</button>
-  <small id="version">v8</small>
+  <button id="story" hidden></button>
+  <small id="version">v9</small>
 </div></div>
 <script type="module">import './js/main.js';</script>
 </body>

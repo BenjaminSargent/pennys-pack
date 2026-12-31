@@ -1,5 +1,6 @@
 // Loads the borrowed sprites and draws the few things made in code: hats, tiles, doors.
 import { DOGS, T, SIZE, ROOMS, DOORS, CH } from './data.js';
+import { critters, scenery, drawDoor2 } from './art2.js';
 
 export const img = {};
 const load = n => new Promise((ok, no) => { const i = new Image(); i.onload = () => { img[n] = i; ok(); }; i.onerror = () => no(new Error('missing picture ' + n)); i.src = `assets/${n}.png`; });
@@ -75,6 +76,7 @@ const SCENERY = {
   snowman: () => paint(26, 36, [['o', 13, 26, 10, 8, '#f4f8ff'], ['o', 13, 13, 7, 7, '#fff'], ['r', 10, 11, 2, 2, '#1d1430'], ['r', 15, 11, 2, 2, '#1d1430'], ['r', 12, 14, 5, 2, '#f0953a'], ['r', 7, 19, 12, 3, '#d9453f'], ['r', 6, 5, 14, 2, '#3b2a4a'], ['r', 9, 0, 8, 6, '#3b2a4a']]),
   nest: () => paint(72, 34, [['o', 36, 20, 34, 12, '#8a5f3a'], ['o', 36, 15, 28, 8, '#5b3a20'], ['o', 36, 17, 25, 7, '#d9569b'], ['o', 32, 16, 17, 4, '#f28cc0'], ...Array.from({ length: 16 }, (_, i) => ['r', 5 + i * 4, 21 + (i * 5) % 7, 7, 1, i % 2 ? '#c4945c' : '#6b4526'])]),
 };
+Object.assign(SCENERY, scenery(paint));
 const rockPile = paint => paint(48, 50, [['o', 12, 34, 12, 11, '#7c7690'], ['o', 36, 35, 12, 11, '#6d6782'], ['o', 24, 40, 13, 9, '#8d87a2'], ['o', 24, 20, 13, 11, '#7c7690'], ['o', 20, 15, 6, 4, '#a7a1bb'], ['o', 9, 29, 5, 4, '#a7a1bb'], ['o', 36, 29, 5, 3, '#98929f'], ['o', 40, 16, 6, 5, '#6d6782']]);
 const CAPS = { pink: ['#a83a72', '#d9569b', '#f28cc0', '#ffe3f2'], blue: ['#2f6ea8', '#4a9bd9', '#86c8f4', '#e6f7ff'], gold: ['#b86a1f', '#e59a35', '#ffc868', '#fff4d6'] };
 const shroomArt = (k, col) => { const [d, a, b, s] = CAPS[col]; return paint(26 * k, 28 * k, [['o', 13 * k, 25 * k, 5 * k, 2 * k, '#cbb79a'], ['r', 9.5 * k | 0, 13 * k, 7 * k | 0, 12 * k, '#efe0c4'], ['r', 14 * k, 13 * k, 2 * k, 12 * k, '#cbb79a'], ['o', 13 * k, 13.5 * k, 11 * k, 2.2 * k, d], ['h', 13 * k, 13 * k, 12 * k, 11.5 * k, a], ['h', 11 * k, 10 * k, 8 * k, 7 * k, b], ['o', 7 * k, 9 * k, 1.8 * k, 1.8 * k, s], ['o', 13.5 * k, 5.5 * k, 2.3 * k, 1.8 * k, s], ['o', 19 * k, 10 * k, 2 * k, 1.8 * k, s]]); };
@@ -92,8 +94,8 @@ export async function loadArt() {
   await Promise.all([...dogs, 'penny_iso', 'penny_idle', 'penny_cheer', 'cat_iso', 'bear_iso', 'unicorn_iso', 'lantern', 'gem', 'rune', 'sack'].map(load));
   for (const d of DOGS) { makeHat(d.id); tops[d.id] = { iso: findTops(img[d.id + '_iso'], 32), sit: findTops(img[d.id + '_sit'], 40, 'sit') }; }
   img.toad_iso = toadArt(); img.snail_iso = snailArt(true); img.snail_sleep = snailArt(false);
-  Object.assign(img, { worm_iso: wormArt(), owl_iso: owlArt(), bat_iso: batArt(), crab_iso: crabArt(), moth_iso: mothArt(), mole_iso: moleArt(), smudge_iso: smudgeArt(), shadow_iso: beetleArt(), shadow_grumpy: shadowArt(), egg_iso: eggArt(), dragon_iso: dragonArt(), rocks: rockPile(paint) });
-  for (const n of ['cat', 'bear', 'unicorn', 'toad', 'worm', 'owl', 'bat', 'crab', 'moth', 'mole', 'smudge']) img[n + '_grumpy'] = recolor(img[n + '_iso'], l => [l * .55 + 18, l * .5 + 12, l * .72 + 38]);
+  Object.assign(img, { worm_iso: wormArt(), owl_iso: owlArt(), bat_iso: batArt(), crab_iso: crabArt(), moth_iso: mothArt(), mole_iso: moleArt(), smudge_iso: smudgeArt(), shadow_iso: beetleArt(), shadow_grumpy: shadowArt(), egg_iso: eggArt(), dragon_iso: dragonArt(), rocks: rockPile(paint) }); const more = critters(paint); for (const k in more) img[k + '_iso'] = more[k];
+  for (const n of ['cat', 'bear', 'unicorn', 'toad', 'worm', 'owl', 'bat', 'crab', 'moth', 'mole', 'smudge', ...Object.keys(more)]) img[n + '_grumpy'] = recolor(img[n + '_iso'], l => [l * .55 + 18, l * .5 + 12, l * .72 + 38]);
   img.lantern_off = recolor(img.lantern, l => [l * .42 + 12, l * .42 + 12, l * .5 + 24]);
 }
 
@@ -113,13 +115,19 @@ function bricks(g, x, y, base) {
   g.fillStyle = '#2b2142'; g.fillRect(x, y, T, T);
   for (let r = 0; r < 3; r++) for (let c = -1; c < 2; c++) { const bx = c * 12 + (r % 2 ? 6 : 0), a = Math.max(0, bx), b = Math.min(T, bx + 11); if (b > a) { g.fillStyle = base[Math.floor(rnd(x + bx, y + r) * base.length)]; g.fillRect(x + a, y + r * 8, b - a, 7); g.fillStyle = '#ffffff18'; g.fillRect(x + a, y + r * 8, b - a, 1); } }
 }
+// The Paper Sea: folded blue triangles, with little white creases that drift.
+function seaTile(g, px, py, x, y, L) { g.fillStyle = L.rock[0]; g.fillRect(px, py, T, T); for (let i = 0; i < 12; i++) { g.fillStyle = (x + y) % 2 ? L.rock[1] : L.wall[0]; g.fillRect(px + i, py + 12 + i, T - i * 2, 1); } g.fillStyle = '#ffffff30'; for (let i = 0; i < 12; i++) g.fillRect(px + i, py + 12 + i, 1, 1); g.fillRect(px, py + 11, T, 1); }
+export function drawSea(g, [cx, cy], w, h, time) { g.fillStyle = '#ffffff70'; for (let y = Math.floor((cy - h / 2) / T) - 1; y < (cy + h / 2 + 30) / T; y++) for (let x = Math.floor((cx - w / 2) / T) - 1; x < (cx + w / 2) / T; x++) if (!isFloor(x, y) && rnd(x, y, 9) > .55) { const a = Math.sin(time * 1.3 + rnd(x, y) * 9); g.fillRect(Math.round(x * T + 6 + a * 4), Math.round(y * T + 7 + rnd(y, x) * 10), 4 + Math.round((a + 1) * 2.5), 1); } }
 export function buildFloor() {
-  const L = CH.look, [c, g] = canvas(SIZE[0] * T, SIZE[1] * T); g.fillStyle = '#1c152c'; g.fillRect(0, 0, c.width, c.height);
+  const L = CH.look, [c, g] = canvas(SIZE[0] * T, SIZE[1] * T); g.fillStyle = L.void || '#1c152c'; g.fillRect(0, 0, c.width, c.height);
   for (let y = 0; y < SIZE[1]; y++) for (let x = 0; x < SIZE[0]; x++) {
-    const px = x * T, py = y * T;
+    const px = x * T, py = y * T, own = L.patches?.find(p => inBox(p.box, x, y)) || L;
+    if (L.sea && !isFloor(x, y)) { seaTile(g, px, py, x, y, L); if (isFloor(x, y - 1)) { g.fillStyle = '#ffffffaa'; g.fillRect(px, py, T, 3); g.fillStyle = L.trim[0]; g.fillRect(px, py + 3, T, 2); } if (isFloor(x, y + 1)) { g.fillStyle = '#ffffffaa'; g.fillRect(px, py + T - 3, T, 3); } if (isFloor(x - 1, y)) { g.fillStyle = '#ffffffaa'; g.fillRect(px, py, 3, T); } if (isFloor(x + 1, y)) { g.fillStyle = '#ffffffaa'; g.fillRect(px + T - 3, py, 3, T); } continue; }
+    if (L.hedge && !isFloor(x, y)) { if ([-1, 0, 1].some(a => [-1, 0, 1, 2].some(b => isFloor(x + a, y + b)))) { g.fillStyle = L.wall[3]; g.fillRect(px, py, T, T); for (let k = 0; k < 9; k++) { g.fillStyle = [L.wall[0], L.wall[2], L.trim[1], L.trim[0]][k % 4]; const s = 5 + rnd(x, y, k) * 4; g.fillRect(px + rnd(x, y, k + 20) * (T - s), py + rnd(x, y, k + 40) * (T - s), s, s * .6); } if (isFloor(x, y + 1)) { g.fillStyle = L.trim[0]; g.fillRect(px, py + T - 4, T, 4); } } continue; }
+    if (L.lined && isFloor(x, y)) { g.fillStyle = L.floor[0]; g.fillRect(px, py, T, T); g.fillStyle = L.grout; g.fillRect(px, py + 11, T, 1); g.fillRect(px, py + 23, T, 1); if (!isFloor(x - 1, y)) { g.fillStyle = '#f0a8b4'; g.fillRect(px + 12, py, 1, T); } if (!isFloor(x, y - 1)) { g.fillStyle = '#00000018'; g.fillRect(px, py, T, 6); } continue; }
     if (isFloor(x, y)) {
-      g.fillStyle = L.snow && inBox(L.snow, x, y) ? '#c3d0e6' : L.grout; g.fillRect(px, py, T, T);
-      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const n = rnd(x * 2 + i, y * 2 + j); g.fillStyle = (L.snow && inBox(L.snow, x, y) ? ['#dfe8f6', '#d6e0f0', '#e8f0fb', '#cfd9ec'] : L.floor)[Math.floor(n * 4)]; g.fillRect(px + i * 12, py + j * 12, 11, 11); g.fillStyle = '#ffffff22'; g.fillRect(px + i * 12, py + j * 12, 11, 1); }
+      g.fillStyle = L.snow && inBox(L.snow, x, y) ? '#c3d0e6' : own.grout; g.fillRect(px, py, T, T);
+      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const n = rnd(x * 2 + i, y * 2 + j); g.fillStyle = (L.snow && inBox(L.snow, x, y) ? ['#dfe8f6', '#d6e0f0', '#e8f0fb', '#cfd9ec'] : own.floor)[Math.floor(n * 4)]; g.fillRect(px + i * 12, py + j * 12, 11, 11); g.fillStyle = '#ffffff22'; g.fillRect(px + i * 12, py + j * 12, 11, 1); }
       if (rnd(x, y, 3) > L.moss) { g.fillStyle = '#6fa06a'; for (let k = 0; k < 6; k++) g.fillRect(px + rnd(x, k) * 20, py + rnd(y, k, 1) * 20, 3, 2); }
       if (!isFloor(x, y - 1)) { g.fillStyle = '#00000038'; g.fillRect(px, py, T, 6); }
     } else if (isFloor(x, y + 1)) { bricks(g, px, py, L.wall); g.fillStyle = L.trim[0]; g.fillRect(px, py - 5, T, 6); g.fillStyle = L.trim[1]; g.fillRect(px, py - 5, T, 2); }
@@ -143,6 +151,7 @@ export function drawDoor(g, d, time) {
   else if (d.kind === 'vines') { for (let i = 0; i < 7; i++) { const vx = x + 2 + i * 7; for (let j = 0; j < h + 10; j += 3) { g.fillStyle = (i + j) % 2 ? '#2f7d4a' : '#3f9a5c'; g.fillRect(vx + Math.round(Math.sin(j * .3 + i * 2 + time * .8) * 2), y - 10 + j, 4, 4); } g.fillStyle = '#f07fc0'; g.fillRect(vx + 1, y + 4 + (i * 17) % 36, 4, 4); g.fillStyle = '#ffe27a'; g.fillRect(vx + 2, y + 5 + (i * 17) % 36, 2, 2); } }
   else if (d.kind === 'wood') { g.fillStyle = '#4b2d18'; g.fillRect(x, y - 16, T, h + 14); for (let i = 0; i < 3; i++) { g.fillStyle = i % 2 ? '#96613a' : '#a86b3c'; g.fillRect(x + 2 + i * 7, y - 14, 6, h + 10); } g.fillStyle = '#5b6078'; g.fillRect(x + 1, y - 6, T - 2, 4); g.fillRect(x + 1, y + h - 16, T - 2, 4); g.fillStyle = '#ffc640'; g.fillRect(x + 4, y + 14, 7, 8); g.fillStyle = '#4b2d18'; g.fillRect(x + 7, y + 17, 2, 3); }
   else if (d.kind === 'rocks') g.drawImage(img.rocks, x, y - 6, w, h + 4);
+  else if (['crates', 'ink', 'seal', 'log', 'plank', 'net', 'fog', 'scrawl'].includes(d.kind)) drawDoor2(g, d, x, y, w, h, time, paint, img);
   else if (d.kind === 'curtain') { for (let i = 0; i < 6; i++) { g.fillStyle = i % 2 ? '#a82c32' : '#d9453f'; g.fillRect(x + i * 4, y - 16, 4, h + 12 + Math.round(Math.sin(time * 1.5 + i) * 1.5)); } g.fillStyle = '#ffd84a'; g.fillRect(x - 2, y - 18, T + 4, 4); }
 }
 function bars(g, x, y, w, h, n) { g.fillStyle = '#171126'; g.fillRect(x, y, w, h); for (let i = 0; i < n; i++) { const bx = x + 2 + Math.round(i * (w - 6) / (n - 1)); g.fillStyle = '#565d75'; g.fillRect(bx, y, 3, h); g.fillStyle = '#a5aec6'; g.fillRect(bx, y, 1, h); } g.fillStyle = '#d6a542'; g.fillRect(x, y, w, 4); g.fillRect(x, y + h - 5, w, 4); }
