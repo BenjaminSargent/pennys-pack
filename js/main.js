@@ -17,7 +17,7 @@ function reset(save) {
   const was = STEPS[step - 1], to = step ? (was.stand || was.at).map(Math.floor) : START, [x0, y0] = mid(START);
   trail = Array.from({ length: 171 }, (_, i) => [x0 - 170 + i, y0]);
   for (const [a, b] of findPath(START, to)) { const [c, d] = trail[trail.length - 1], n = Math.ceil(Math.hypot(a - c, b - d)); for (let i = 1; i <= n; i++) trail.push([c + (a - c) * i / n, d + (b - d) * i / n]); }
-  const [x, y] = trail[trail.length - 1]; penny = { x, y, dir: 2, walk: 0, path: [], act: null }; trailLen = 0; announced = -1;
+  const [x, y] = trail[trail.length - 1]; penny = { x, y, dir: 2, walk: 0, path: [], act: null }; trailLen = 0; announced = guideStep = -1; route = null;
   dogs = DOGS.map((d, i) => ({ ...d, x: trail[trail.length - 1 - (i + 1) * 21][0], y: trail[trail.length - 1 - (i + 1) * 21][1], dir: 2, walk: 0, still: 0, mode: 'follow', nap: 0, hop: 0 }));
   friends = CH.friendly.map((id, i) => ({ id, ...FRIENDS[id], x: trail[trail.length - 1 - (i + 6) * 21][0], y: trail[trail.length - 1 - (i + 6) * 21][1], dir: 2, walk: 0, hop: 0, happy: true })); crowd = []; gems = (save?.gems || GEMS).map(p => [...p]); gemCount = GEMS.length - gems.length; treats = save?.treats ?? 2; clues = save?.clues || []; busy = false; fight = null; fx = []; paws = []; critter = null; idle = 0;
   for (const s of STEPS.slice(0, step)) if (s.fight) { placeCritter(s); critter.happy = true; if (critter.home) [critter.x, critter.y] = mid(critter.home); if (!critter.gone) (critter.joins ? friends : crowd).push(critter); critter = null; }
@@ -45,7 +45,9 @@ const bumps = (x, y) => solids().some(([a, b, k]) => { const far = (p, q) => Mat
 const fits = (x, y) => !bumps(x, y) && [-6, 6].every(a => [-10, 4].every(b => walkable(Math.floor((x + a) / T), Math.floor((y + b) / T))));
 // If a cheer-up ever leaves her standing somewhere tight, this is the way out.
 function freeSpot(x, y) { let best = [x, y], bd = 1e9; for (let j = 0; j < SIZE[1]; j++) for (let i = 0; i < SIZE[0]; i++) if (walkable(i, j)) { const m = mid([i, j]), d = Math.hypot(m[0] - x, m[1] - y); if (d < bd) { bd = d; best = m; } } return best; }
-function walk(o, [ux, uy, push], v, dt) { const x = o.x + ux * push * v * dt, y = o.y + uy * push * v * dt, x0 = o.x, y0 = o.y; if (fits(x, o.y)) o.x = x; if (fits(o.x, y)) o.y = y; o.dir = facing(ux, uy); if (!fits(x0, y0) && !bumps(x0, y0)) { const [a, b] = freeSpot(x0, y0); toward(o, a, b, v, dt); } const went = Math.hypot(o.x - x0, o.y - y0); o.walk += went / 5; return went > .05; }
+// Caught on the edge of a doorway: if there is room just beside her, ease her over to it.
+function slip(o, ux, uy, d) { const side = Math.abs(ux) > Math.abs(uy), sx = side ? Math.sign(ux) * 4 : 0, sy = side ? 0 : Math.sign(uy) * 4; for (let k = 2; k <= 14; k += 2) for (const e of [-k, k]) { const ax = side ? 0 : e, ay = side ? e : 0; if (!fits(o.x + sx + ax, o.y + sy + ay)) continue; const mx = Math.sign(ax) * d, my = Math.sign(ay) * d; if (fits(o.x + mx, o.y + my)) { o.x += mx; o.y += my; return; } } }
+function walk(o, [ux, uy, push], v, dt) { const x = o.x + ux * push * v * dt, y = o.y + uy * push * v * dt, x0 = o.x, y0 = o.y; if (fits(x, o.y)) o.x = x; if (fits(o.x, y)) o.y = y; if (Math.hypot(o.x - x0, o.y - y0) < v * dt * .5) slip(o, ux, uy, v * push * dt); o.dir = facing(ux, uy); if (!fits(x0, y0) && !bumps(x0, y0)) { const [a, b] = freeSpot(x0, y0); toward(o, a, b, v, dt); } const went = Math.hypot(o.x - x0, o.y - y0); o.walk += went / 5; return went > .05; }
 function findPath(from, to, strict = false) {
   const key = (x, y) => y * SIZE[0] + x, seen = new Map([[key(...from), null]]), q = [from]; let best = from, bd = 1e9;
   for (let i = 0; i < q.length; i++) {
@@ -121,7 +123,7 @@ async function hatch(s) { // the last decision, and what comes of it
   await ask(s.choice); if (s.then) await ask(s.then); for (const p of CH.HATCH) await page(p);
   lit.add(s.id); sfx.magic(); sfx.win(); shake = .4; const [x, y] = mid(s.at); for (let i = 0; i < 4; i++) { burst(x, y - 20, ['#ffd84a', '#fff', '#ffb52e', '#f07fc0'], 40, 150); [...dogs, ...crowd].forEach(hopOnce); await wait(450); }
 }
-async function readNote(s) { busy = true; penny.path = []; if (s.talk) penny.dir = facing(mid(s.at)[0] - penny.x, mid(s.at)[1] - penny.y); await lines(s.before); if (s.note) await clue(s.note); await lines(s.after); if (s.choice) await hatch(s); for (const p of s.puzzles || []) await ask(p); if (s.note2) await clue(s.note2); await lines(s.end); if (s.choice) await readBook(); open.add(s.id); lit.add(s.id); advance(); busy = false; idle = 0; hud(); if (step === STEPS.length) finish(); }
+async function readNote(s) { busy = true; penny.path = []; if (s.talk) penny.dir = facing(mid(s.at)[0] - penny.x, mid(s.at)[1] - penny.y); await lines(s.before); if (s.note) await clue(s.note); await lines(s.after); if (s.choice) await hatch(s); for (const p of s.puzzles || []) await ask(p); if (s.note2) await clue(s.note2); await lines(s.end); if (s.choice) await readBook(); open.add(s.id); lit.add(s.id); advance(); busy = false; idle = 0; hud(); if (step === STEPS.length) finish(); else nextUp(); }
 function hud() {
   $('#clues em').textContent = clues.length || '';
   const s = STEPS[step]; $('#goal span').textContent = fill(s ? s.goal : CH.allDone);
@@ -130,7 +132,7 @@ function hud() {
     if (d && fight) { off = !fight.turn || d.nap > 0 || fight.last === d.id; note = d.nap > 0 ? 'nap 💤' : fight.last === d.id ? 'resting' : ''; }
     if (!d) { note = '×' + treats; off = !treats || (fight && !fight.turn); }
     b.classList.toggle('off', !!off); tag.textContent = note;
-    const best = fight ? fight.turn && idle > 18 && !off && b.dataset.id === fight.tip() : s?.need && idle > 22 && nearStep() && DOGS.find(d => d.for === s.need).id === b.dataset.id && !busy;
+    const best = fight ? fight.turn && idle > 18 && !off && b.dataset.id === fight.tip() : s?.need && Math.max(idle, lost) > 22 && nearStep() && DOGS.find(d => d.for === s.need).id === b.dataset.id && !busy;
     b.classList.toggle('pick', !!best);
   });
 }
@@ -140,10 +142,46 @@ function mood() { const c = critter; $('#mood').hidden = !fight; if (fight) { $(
 function burst(x, y, colors, n = 14, v = 50, char = '') { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = v * (.4 + Math.random() * .8); fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, t: .9 + Math.random() * .4, c: colors[i % colors.length], char }); } }
 const hopOnce = o => { o.hop = 1; };
 
+// ---- finding the way -------------------------------------------------------
+// A gold mark always floats over the next thing: ! for somebody to talk to, an arrow for something to look at.
+// `lost` counts the seconds without getting any closer, even while she is walking. First an arrow appears beside Penny, then paw prints and a hint to read.
+const LOST = { arrow: 8, words: 20, again: 25 };
+let lost = 0, hinted = 0, best = Infinity, guideStep = -1, fresh = 0, tick = 0, route = null;
+const person = s => s.who && CH.npcs.find(n => n.id === s.who);
+function target() { // where the mark goes
+  const s = STEPS[step]; if (!s) return null; if (s.fight) return critter && { x: critter.x, y: critter.y, up: (critter.flat ? img[critter.id + '_grumpy'].height : critter.size * critter.scale) + 10, talk: true };
+  const n = person(s) || (s.talk && !s.board && CH.npcs.find(n => here(n) && Math.hypot(n.at[0] - s.at[0], n.at[1] - s.at[1]) < 1)), [x, y] = mid(n ? n.at : s.at); return { x, y, up: n ? img[n.id + '_iso'].height + (n.up || 0) + 8 : s.board ? 48 : s.need ? 44 : 28, talk: !!n || (s.talk && !s.board) };
+}
+// Could she walk there in a straight line? The arrow only ever points somewhere she can really go.
+function openWay(x, y) { const n = Math.ceil(Math.hypot(x - penny.x, y - penny.y) / 5); for (let i = 1; i <= n; i++) if (!fits(penny.x + (x - penny.x) * i / n, penny.y + (y - penny.y) * i / n)) return false; return true; }
+function measure() { // the real way there, around the walls
+  const s = STEPS[step], n = person(s), to = (n ? [n.at[0], n.at[1] + 1] : s.stand || s.at).map(Math.floor), pts = [[penny.x, penny.y], ...findPath(cell(penny), to)]; let far = 0, aim = pts[1] || pts[0], clear = true;
+  for (let i = 1; i < pts.length; i++) { far += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (clear && i > 1) { if (far < T * 6 && openWay(...pts[i])) aim = pts[i]; else clear = false; } }
+  const t = target(); if (far < T * 1.2 && t) aim = [t.x, t.y]; route = { far, angle: Math.atan2(aim[1] - penny.y, aim[0] - penny.x), turn: facing(aim[0] - penny.x, aim[1] - penny.y) };
+}
+const WAYS = ['down', 'down and to the right', 'to the right', 'up and to the right', 'up', 'up and to the left', 'to the left', 'down and to the left'];
+function guide(dt) {
+  if (step !== guideStep) { guideStep = step; lost = hinted = tick = 0; best = Infinity; fresh = 6; } if (busy || fight || !STEPS[step]) { route = null; return; }
+  if (!$('#book').hidden || !$('#past').hidden) return; // reading is never wandering
+  if ((tick -= dt) <= 0) { tick = .2; measure(); if (route.far < best - T * 1.5) { best = route.far; lost = hinted = 0; } } lost += dt; fresh -= dt;
+  if (lost < (hinted ? hinted + LOST.again : LOST.words) || (!$('#say').hidden && sayAge < 6)) return; hinted = lost; const s = STEPS[step];
+  if (s.ask && nearStep()) return say('penny', s.ask, Infinity); showWay(); say('penny', `${s.goal}. ${route.far < T * 5 ? 'It’s very close! Walk right up to the gold mark.' : `Let’s try going ${WAYS[route.turn]}. Follow the gold arrow!`}`, 14);
+}
+const arrowOn = () => !!route && !busy && playing && route.far > T * 2.2 && (fresh > 0 || lost > LOST.arrow);
+const nextUp = () => { const s = STEPS[step]; if (s && $('#say').hidden && !nearStep()) say('penny', `What’s next? ${s.goal}.`); };
+function drawGuide() {
+  const t = !busy && playing && target(), gold = (fillIt, w = 3) => { g.lineJoin = 'round'; g.lineWidth = w; g.strokeStyle = '#4a2a10'; g.stroke(fillIt); g.fillStyle = '#ffd02e'; g.fill(fillIt); };
+  if (t) {
+    const y = Math.round(t.y - t.up + Math.sin(time * 4) * 3), p = new Path2D(); g.save(); g.translate(Math.round(t.x), y);
+    if (t.talk) { p.rect(-3, -18, 6, 12); p.rect(-3, -3, 6, 5); } else { p.moveTo(-3, -16); p.lineTo(3, -16); p.lineTo(3, -7); p.lineTo(8, -7); p.lineTo(0, 2); p.lineTo(-8, -7); p.lineTo(-3, -7); p.closePath(); } gold(p, 4); g.restore();
+  }
+  if (arrowOn()) { const p = new Path2D(), out = 34 + Math.sin(time * 6) * 3; p.moveTo(-9, -4); p.lineTo(1, -4); p.lineTo(1, -10); p.lineTo(13, 0); p.lineTo(1, 10); p.lineTo(1, 4); p.lineTo(-9, 4); p.closePath(); g.save(); g.translate(penny.x + Math.cos(route.angle) * out, penny.y - 14 + Math.sin(route.angle) * out); g.rotate(route.angle); gold(p); g.restore(); }
+}
+
 // ---- exploring ------------------------------------------------------------
 const nearStep = () => { const s = STEPS[step]; if (!s) return false; const [x, y] = mid(s.stand || s.at); return Math.hypot(penny.x - x, penny.y - y) < T * 6.2; };
 let announced = -1;
-function look() { const s = STEPS[step]; if (s?.see && announced !== step && nearStep() && ($('#say').hidden || sayAge > 5)) { announced = step; say('penny', s.see, Infinity); idle = 0; } }
+function look() { const s = STEPS[step]; if (s?.see && announced !== step && nearStep() && ($('#say').hidden || sayAge > 5)) { announced = step; say('penny', s.see, Infinity); idle = lost = hinted = 0; } }
 
 async function command(id) {
   wake(); idle = 0; if (!playing) return; if (fight) return fight.turn && fight.choose(id); if (busy) return;
@@ -161,7 +199,7 @@ async function command(id) {
   if (s.need === 'song') hopOnce(d);
   if (s.puzzle) await page(CH.PUZZLES[s.puzzle]);
   if (s.need === 'song') singing(d); open.add(s.id); lit.add(s.id); hopOnce(d); d.mode = 'follow'; await lines([s.win]); if (s.clue) await clue(s.clue); await lines(s.after); advance(); busy = false; idle = 0; hud();
-  if (step === STEPS.length) finish();
+  if (step === STEPS.length) finish(); else nextUp();
 }
 async function singing(d) { sfx.song(); for (let i = 0; i < 5; i++) { fx.push({ x: d.x - 6, y: d.y - 24, vx: -26, vy: -16 - i * 3, t: 1.4, c: ['#f07fc0', '#ffd84a'][i % 2], char: '♪' }); await wait(200); } }
 function showWay() { const s = STEPS[step]; if (!s) return; const p = findPath(cell(penny), (s.stand || s.at).map(Math.floor)); paws = []; let last = [penny.x, penny.y], k = 0; for (const q of p) { paws.push({ x: (last[0] + q[0]) / 2, y: (last[1] + q[1]) / 2, d: k++ * .09, a: facing(q[0] - last[0], q[1] - last[1]), t: 5 }); last = q; } }
@@ -233,8 +271,8 @@ function update(dt) {
   for (const p of paws) p.t -= dt; paws = paws.filter(p => p.t > 0);
   if (!playing) return;
   gems = gems.filter(p => { const [x, y] = mid(p); if (![penny, ...dogs].some(o => Math.hypot(o.x - x, o.y - y) < 17)) return true; gemCount++; $('#gems span').textContent = gemCount; sfx.gem(); burst(x, y - 6, ['#ff6f9f', '#fff'], 8, 40); return false; });
-  if (!busy) { look(); const s = STEPS[step]; if ((s?.note || s?.choice || s?.talk) && Math.hypot(penny.x - mid(s.at)[0], penny.y - mid(s.at)[1]) < (s.talk ? 46 : 32)) readNote(s); if (s?.fight && Math.hypot(penny.x - critter.x, penny.y - critter.y) < T * (critter.scale > 1 ? 6 : 4.4)) startFight(); }
-  const was = idle; idle += dt; if (Math.floor(was) !== Math.floor(idle)) hud(); if (!busy && was < 30 && idle >= 30) { idle = 23; if (nearStep() && STEPS[step]?.ask) say('penny', STEPS[step].ask, Infinity); else showWay(); }
+  if (!busy) { look(); const s = STEPS[step]; if ((s?.note || s?.choice || s?.talk) && [s.at, person(s)?.at].some(a => a && Math.hypot(penny.x - mid(a)[0], penny.y - mid(a)[1]) < (s.talk ? 46 : 32))) readNote(s); if (s?.fight && Math.hypot(penny.x - critter.x, penny.y - critter.y) < T * (critter.scale > 1 ? 6 : 4.4)) startFight(); }
+  const was = idle; const wasLost = lost; idle += dt; guide(dt); if (Math.floor(was) !== Math.floor(idle) || Math.floor(wasLost) !== Math.floor(lost)) hud();
 }
 
 let W = 0, H = 0, dpr = 1, dark, dg;
@@ -276,7 +314,7 @@ function draw() {
   for (const d of DOORS) if (d.kind === 'song' && !open.has(d.id)) glow(...mid([d.box[2], d.box[1]]), 60, '190,130,255', .7); if (STEPS[step]?.note) glow(...mid(STEPS[step].at), 60, '255,240,190', .9); if (critter) glow(critter.x, critter.y - 14, 70 * critter.scale, critter.happy ? '255,220,170' : '210,150,220', .45);
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply'; g.imageSmoothingEnabled = true; g.drawImage(dark, 0, 0, view.width, view.height); g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false;
   g.setTransform(z, 0, 0, z, Math.round(view.width / 2 - cam[0] * z), Math.round(view.height * .46 - cam[1] * z));
-  for (const p of fx) { g.globalAlpha = Math.min(1, p.t * 2); g.fillStyle = p.c; if (p.char) { g.font = '700 15px Fredoka'; g.fillText(p.char, p.x - 5, p.y); } else g.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); } g.globalAlpha = 1;
+  for (const p of fx) { g.globalAlpha = Math.min(1, p.t * 2); g.fillStyle = p.c; if (p.char) { g.font = '700 15px Fredoka'; g.fillText(p.char, p.x - 5, p.y); } else g.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); } g.globalAlpha = 1; drawGuide();
 }
 
 // ---- starting up -----------------------------------------------------------
@@ -335,4 +373,4 @@ for (const d of [...DOGS, { id: 'treat', name: 'Treats', cls: 'Cheer up!', color
 reset(loadSave()); let last = performance.now();
 (function frame(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; for (let i = 0; i < SPEED; i++) update(dt); draw(); requestAnimationFrame(frame); })(last);
 await splash;
-if (location.search.includes('speed')) window.game = { update, draw, get s() { return { step, chapter, friends, crowd, busy, fight, penny, dogs, critter, gemCount, treats, playing, paws, zoom, cam }; }, command, tapTile: (x, y) => { idle = 0; if (!busy) penny.path = findPath(cell(penny), [x, y]); } };
+if (location.search.includes('speed')) window.game = { update, draw, get s() { return { step, chapter, friends, crowd, busy, fight, penny, dogs, critter, gemCount, treats, playing, paws, zoom, cam, lost, route, target: target(), arrow: arrowOn() }; }, command, tapTile: (x, y) => { idle = 0; if (!busy) penny.path = findPath(cell(penny), [x, y]); } };
